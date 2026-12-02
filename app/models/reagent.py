@@ -39,6 +39,7 @@ class Reagent(db.Model):
 
     reagent_type = db.relationship("ReagentType", back_populates="reagents")
     chemicals = db.relationship("Chemical", back_populates="reagent", cascade="all, delete-orphan")
+    preps = db.relationship("Prep", back_populates="reagent")
 
     def __repr__(self) -> str:
         """Return a human readable representation of this reagent."""
