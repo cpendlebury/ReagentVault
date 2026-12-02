@@ -6,11 +6,12 @@ future endpoint modules register onto a shared prefix.
 Direction of control: blueprints receive requests after the application
 factory has registered them.
 
-Known gaps: only the health endpoint module exists under this package so far.
+Known gaps: only the reagent domain endpoint modules exist so far.
 """
 
 from flask import Blueprint
 
 api = Blueprint("api", __name__, url_prefix="/api")
 
-from . import health  # noqa: E402,F401  # registers the /api/health endpoint onto `api`
+from . import chemicals, reagent_types, reagents  # noqa: E402,F401
+from . import health  # noqa: E402,F401

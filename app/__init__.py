@@ -9,8 +9,8 @@
 # requests are then dispatched through the registered blueprints.
 #
 # Known gaps: no HTTP error handlers are registered yet, no additional
-# blueprints exist beyond the JSON API, and no WSGI entry point or CLI
-# configuration module is provided yet.
+# blueprints exist beyond the JSON API, and no WSGI entry point is provided
+# yet.
 
 from flask import Flask
 
@@ -33,5 +33,12 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
 
     db.init_app(app)
     app.register_blueprint(api)
+
+    @app.cli.command("init-db")
+    def init_db():
+        """Create the database schema for the configured database URI."""
+        with app.app_context():
+            db.create_all()
+        return "Database schema created."
 
     return app
