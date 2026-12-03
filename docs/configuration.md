@@ -72,10 +72,17 @@ Expect `200` with `{"status":"ok"}`.
 
 ## Creating a user
 
-No command creates a user. Users can be created only in code, as the test
-suite does through `UserService.create_user`. This is defect S2 in
-`docs/security.md`. Until it is fixed, the API cannot be used with a session
-from a real client.
+```bash
+flask --app app create-user you@example.com
+```
+
+The command prompts for the password twice without echoing it. The password
+must be at least 8 characters. The email is stored in lower case, and
+duplicates are refused. The command must be run by someone with access to the
+server and the database.
+
+Do not pass the password as an argument or in a script. Pipe-driven input
+echoes in some terminals, so use an interactive shell.
 
 ## Running the tests
 
@@ -84,8 +91,9 @@ python3 -m pytest -q
 ```
 
 The suite uses an in-memory database and needs no configuration. At the time
-of writing it contains 49 tests and all pass. The tests do not exercise CSRF,
-which is disabled in `TestingConfig`. See `docs/development.md`.
+of writing it contains 58 tests and all pass. Most tests run with CSRF
+disabled through `TestingConfig`; `tests/test_csrf_and_cli.py` runs the token
+flow with CSRF enabled. See `docs/development.md`.
 
 ## Deployment
 

@@ -10,8 +10,9 @@ is sound.
 - **Stack:** Python 3.13, Flask 3, SQLite, Biopython 1.88.
 - **Interface:** JSON API under `/api`. No web frontend yet.
 - **License:** GNU General Public License v3.0. See `LICENSE`.
-- **Status:** Early implementation. **Not deployable.** Two defects currently
-  block every client from logging in or writing data. See below.
+- **Status:** Early implementation. **Not deployable.** The API can be used
+  for reagent, location, and authentication operations, but deployment
+  security is incomplete. See below.
 
 ## Status at a glance
 
@@ -20,9 +21,10 @@ is sound.
 | Application scaffold, configuration, health endpoint | Done |
 | Reagent types, reagents, chemical safety records | CRUD done; defects in nested delete paths |
 | Containers, wells, preps | CRUD done; defects in nested delete paths |
-| Authentication (login, logout, session guard) | Implemented; **login blocked by CSRF defect S1** |
-| CSRF protection | Enabled; **no token source, so all writes fail (S1)** |
-| User creation | **Not possible outside tests (S2)** |
+| Authentication (login, logout, session guard) | Done |
+| CSRF protection | Done: token from `GET /api/auth/csrf`, sent in `X-CSRFToken` |
+| User creation | Done: `flask --app app create-user EMAIL` |
+| Login rate limiting, HTTPS, secure cookies | Not started |
 | DNA calculations (GC, MW, Tm, reverse complement) | Ported with documented conventions |
 | Translation and peptide mass | Partly ported; parity not yet tested |
 | ORF scanning, restriction analysis, features, vector construction | Not started |
@@ -37,26 +39,32 @@ The full checklist of scientific ports is section 13 of the formal plan.
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 flask --app app init-db
+flask --app app create-user you@example.com
 flask --app app run --port 5001
 curl -i http://127.0.0.1:5001/api/health
 ```
 
-Expect `200` with `{"status":"ok"}`. Run the test suite with:
+Expect `200` with `{"status":"ok"}`.
+
+To use the API from a client, follow the sequence in `docs/api.md`: fetch a
+CSRF token, log in with it, then send the token from the login response on
+each write.
+
+Run the test suite with:
 
 ```bash
 python3 -m pytest -q
 ```
 
-The suite has 49 tests and all pass. The tests disable CSRF, so they do not
-exercise the defect that blocks real clients.
+The suite has 58 tests and all pass.
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Layers, directory layout, application factory, services, models, legacy mapping. |
-| [docs/api.md](docs/api.md) | Every endpoint with methods, bodies, status codes, and the known defects. |
-| [docs/configuration.md](docs/configuration.md) | Environment variables, database setup, running, testing, deployment status. |
+| [docs/api.md](docs/api.md) | Every endpoint with methods, bodies, status codes, the CSRF flow, and the known defects. |
+| [docs/configuration.md](docs/configuration.md) | Environment variables, database setup, creating users, running, testing, deployment status. |
 | [docs/security.md](docs/security.md) | Implemented controls, missing controls, current defects, legacy findings. |
 | [docs/science.md](docs/science.md) | Sequence calculations, their conventions, validation rules, verification, and gaps. |
 | [docs/development.md](docs/development.md) | Tests, adding features, the comment policy, git workflow, licensing. |
@@ -65,14 +73,13 @@ exercise the defect that blocks real clients.
 
 These are verified against the running code. None is fixed yet.
 
-1. **CSRF blocks all writes, including login (S1).** No endpoint issues a token.
-2. **No way to create a user outside tests (S2).**
-3. **Nested delete ignores the parent id.** A chemical or well can be deleted
+1. **Nested delete ignores the parent id.** A chemical or well can be deleted
    through the wrong reagent or container path (A1, A2).
-4. **Bad input can return `500`.** A missing or non-integer `row_num`, `col`,
+2. **Bad input can return `500`.** A missing or non-integer `row_num`, `col`,
    `rows`, or `cols` raises an unhandled `TypeError` (A3).
-5. **Development secret key is the default.** Set `REAGENTVAULT_SECRET_KEY`
+3. **Development secret key is the default.** Set `REAGENTVAULT_SECRET_KEY`
    before any non-development use (S3).
+4. **No login rate limiting** (S5).
 
 Details and the remaining defects are in `docs/api.md` and `docs/security.md`.
 

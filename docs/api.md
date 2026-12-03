@@ -4,37 +4,43 @@ All endpoints live under `/api`. Request and response bodies are JSON.
 
 ## Current status
 
-**Write requests (POST, PUT, DELETE) cannot succeed from a real client yet.**
-CSRF protection is enabled, but no endpoint issues a CSRF token. Even
-`POST /api/auth/login` returns `400` without one, so a client cannot log in,
-and so cannot reach any protected endpoint. The test suite passes only because
-`TestingConfig` disables CSRF. See `docs/security.md`, defect S1.
+Clients can now authenticate and write data. Writes require a CSRF token.
+The sequence is:
 
-Read requests (GET) work once a session exists. A session can currently be
-created only by the test suite, because no command or endpoint creates a user
-outside of tests. See defect S2.
+1. `GET /api/auth/csrf` returns a token and sets the session cookie.
+2. `POST /api/auth/login` with the token in the `X-CSRFToken` header returns a
+   user and a fresh token for the new session.
+3. Writes (`POST`, `PUT`, `DELETE`) send the token from the most recent response
+   in the `X-CSRFToken` header.
+
+Users are created from the command line with `flask --app app create-user EMAIL`.
+See `docs/configuration.md`.
+
+The known defects in the endpoint implementations are listed at the end of
+this document.
 
 ## Conventions
 
 | Item | Behaviour |
 |---|---|
-| Content type | Request bodies are JSON. Responses are `application/json`, except for CSRF failures and unhandled errors (see Errors). |
+| Content type | Request bodies are JSON. Responses are `application/json`. |
 | Single record | `{"item": {...}}` |
 | Collection | `{"items": [...]}` |
-| Login | `{"user": {...}}` |
+| Login | `{"user": {...}, "csrf_token": "..."}` |
+| Token | `{"csrf_token": "..."}` |
 | Error | `{"error": "message"}` |
 | Delete | Empty body with `204`. |
 | Timestamps | ISO-8601 strings in UTC. |
-| Authentication | Session cookie set by `POST /api/auth/login`. Every `/api` path except `/api/health` and `/api/auth/*` requires it. |
+| Authentication | Session cookie set by `POST /api/auth/login`. Every `/api` path except `/api/health`, `/api/auth/csrf`, and `/api/auth/*` requires it. |
+| CSRF | `POST`, `PUT`, and `DELETE` require the token in the `X-CSRFToken` header. The token is bound to the session cookie. |
 
 ## Errors
 
 | Status | Meaning |
 |---|---|
-| `400` | Validation failed, or a uniqueness or in-use rule was violated. The `error` field describes which. |
+| `400` | Validation failed, a uniqueness or in-use rule was violated, or the CSRF token is missing or invalid. The `error` field describes which. |
 | `401` | No authenticated session. The body is `{"error": "Authentication required."}`, or `{"error": "Not authenticated."}` from `/api/auth/me`. |
 | `404` | Record not found, or an unknown route. |
-| `400` (HTML) | CSRF token missing or invalid. The body is HTML, not JSON. |
 | `500` (HTML) | Unhandled exception. See defect A3 for inputs known to cause this. |
 
 ## Health
@@ -49,21 +55,41 @@ No authentication required.
 
 ## Authentication
 
+### `GET /api/auth/csrf`
+
+No authentication required. Returns a CSRF token bound to the current session.
+The response sets the session cookie, so the client must keep cookies between
+requests.
+
+```json
+{"csrf_token": "..."}
+```
+
 ### `POST /api/auth/login`
+
+Headers: `X-CSRFToken` (required, from `GET /api/auth/csrf`).
 
 Body: `{"email": "...", "password": "..."}`
 
-- `200` with `{"user": {...}}` and a session cookie on success.
+- `200` with `{"user": {...}, "csrf_token": "..."}` and a session cookie on
+  success. The returned `csrf_token` is for the new session and must be used
+  for subsequent writes.
 - `401` with `{"error": "Invalid email or password."}` on failure.
-- Currently returns `400` (CSRF) for every client, because no token can be
-  supplied. See S1.
+- `400` with `{"error": "CSRF token missing or invalid."}` if the header is
+  missing or does not match the session.
 
 Emails are compared case-insensitively.
 
+Login clears the session. Any token obtained before login is no longer valid
+for the new session.
+
 ### `POST /api/auth/logout`
 
-Clears the session. Returns `200` with `{"status": "ok"}`. No authentication
-required.
+Headers: `X-CSRFToken` (required).
+
+Clears the session and returns `200` with `{"status": "ok"}`. The token used
+for logout is no longer valid afterwards. Fetch a new token from
+`GET /api/auth/csrf` before logging in again.
 
 ### `GET /api/auth/me`
 
@@ -159,14 +185,15 @@ These are verified against the running code. Each needs a fix and a test.
 
 | ID | Defect | Effect |
 |---|---|---|
-| S1 | CSRF token is required for POST, but no endpoint issues one. | No client can log in or write data. |
-| S2 | No command or endpoint creates a user outside the test suite. | With S1, no client can obtain a session. |
 | A1 | `DELETE /api/reagents/{id}/chemicals/{chemical_id}` ignores the reagent id. | A chemical can be deleted through the wrong reagent's path (verified: `204`). |
 | A2 | `DELETE /api/containers/{id}/wells/{well_id}` ignores the container id. | A well can be deleted through the wrong container's path (verified: `204`). |
 | A3 | Missing or non-integer `row_num`, `col`, `rows`, or `cols` raise `TypeError`. | `500` with an HTML body instead of `400` (verified for missing `row_num` and string `rows`). |
 | A4 | Nested chemical list does not check that the reagent exists. | `GET /api/reagents/999/chemicals` returns `200` with an empty list (verified). |
 | A5 | Container update recomputes `num_wells` only when both `rows` and `cols` are truthy, and does not validate them. | Stale or invalid well counts are possible after updates. |
 | A6 | Prep update does not check referenced reagent or well ids. | A prep can point to a nonexistent reagent or well after an update. |
+
+Resolved in the CSRF and CLI change: the blocking defects S1 (no token source)
+and S2 (no way to create a user), and the non-JSON CSRF failure response.
 
 The reagent and well deletion paths also do not check for preps that refer to
 them. The behaviour is not specified and is not tested.

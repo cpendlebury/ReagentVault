@@ -17,20 +17,26 @@ README.md
 python3 -m pytest -q
 ```
 
-The suite has 49 tests at the time of writing. The test files are:
+The suite has 58 tests at the time of writing. The test files are:
 
 | File | Covers |
 |---|---|
 | `test_health.py` | Health endpoint. |
 | `test_auth.py` | Login, logout, current user, and the authentication guard. |
+| `test_csrf_and_cli.py` | The CSRF token flow with CSRF enabled, and the `create-user` command. |
 | `test_reagents_api.py` | Reagent types, reagents, nested and standalone chemical records. |
 | `test_locations_api.py` | Containers, wells, preps. |
 | `test_sequence_service.py` | Sequence calculations, regression and Biopython cross-checks. |
 
-The API tests authenticate through the login endpoint, which means the
-authentication path runs in the tests. They do not run with CSRF enabled. The
-testing configuration disables it, so the tests cannot detect defect S1 in
-`docs/security.md`. A CSRF-enabled test is needed when that defect is fixed.
+Most API tests run with CSRF disabled, through `TestingConfig`, so they test
+behaviour rather than the token machinery. `test_csrf_and_cli.py` runs the
+token flow with CSRF enabled. Keep it: without it, a regression that blocks
+real clients would go unnoticed, as defect S1 did.
+
+Fixture lesson: do not hold an application context open across requests in a
+test. Flask-WTF caches the generated CSRF token in `flask.g`, which is shared
+within one app context. An open context makes a request return a stale token.
+The `app` fixture in `test_csrf_and_cli.py` shows the pattern to follow.
 
 ## Test conventions
 

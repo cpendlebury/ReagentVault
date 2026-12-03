@@ -13,11 +13,15 @@
 # Known gaps: no rate limiting is applied, no HTTPS enforcement at the WSGI
 # layer is configured, and no user registration endpoint exists yet.
 
+import click
 from flask import Flask, jsonify, request, session
+from flask_wtf import CSRFProtect
+from flask_wtf.csrf import CSRFError
 
 from .api import api
 from .config import Configuration
 from .db import db
+from .services import UserService
 
 
 def create_app(config_object: str = "app.config.Configuration") -> Flask:
@@ -34,6 +38,8 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
 
     db.init_app(app)
     app.register_blueprint(api)
+
+    from flask_wtf import CSRFProtect
 
     from flask_wtf import CSRFProtect
 
@@ -64,11 +70,41 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
         """Map absent routes to a JSON error response."""
         return jsonify(error="Resource not found."), 404
 
+    @app.errorhandler(CSRFError)
+    def handle_csrf_error(error):
+        """Map a missing or invalid CSRF token to a JSON 400 response.
+
+        The client must obtain a token from GET /api/auth/csrf and send it in
+        the X-CSRFToken header.
+
+        :return: JSON body ``{"error": "..."}`` with HTTP 400.
+        """
+        return jsonify(error="CSRF token missing or invalid."), 400
+
     @app.cli.command("init-db")
     def init_db():
         """Create the database schema for the configured database URI."""
         with app.app_context():
             db.create_all()
         return "Database schema created."
+
+    @app.cli.command("create-user")
+    @click.argument("email")
+    def create_user(email: str):
+        """Create a user account, prompting for the password without echo.
+
+        The password is never accepted as an argument, so it does not appear
+        in shell history or the process list. The password must be at least 8
+        characters and must be entered twice.
+
+        :failure: exits with a non-zero status when the email is invalid or
+            already registered, or when the password is too short.
+        """
+        password = click.prompt("Password", hide_input=True, confirmation_prompt=True)
+        try:
+            user = UserService().create_user(email=email, password=password)
+        except ValueError as error:
+            raise click.ClickException(str(error))
+        click.echo(f"Created user {user.email}.")
 
     return app
