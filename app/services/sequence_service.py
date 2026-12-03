@@ -35,7 +35,9 @@
 # Known gaps: translation skips codons that contain N without reporting them,
 # as the legacy code did. ORF scanning (legacy findVectorORFs) is not ported.
 # RNA calculations and degenerate codon handling are pending. Restriction
-# analysis is not exposed through the API yet.
+# analysis is not exposed through the API yet. Sequence features are modeled
+# and carried on ProteinSequence; storing them against reagents and scoping
+# them to vector or insert types is pending.
 
 from Bio.Seq import Seq
 from Bio.SeqUtils import MeltingTemp
@@ -52,6 +54,7 @@ class ProteinSequence:
         start: int = 0,
         end: int = 0,
         peptide_mass: float = 0.0,
+        features: "list[SequenceFeature] | None" = None,
     ) -> None:
         """Create a protein sequence record.
 
@@ -62,12 +65,19 @@ class ProteinSequence:
         :param end: one based inclusive DNA end coordinate, or -1 when the
             translation did not resolve an end.
         :param peptide_mass: protein molecular weight in kilodaltons.
+        :param features: sequence features attached to this translation, as
+            from the legacy protein feature defaults when None.
         """
         self.sequence = sequence
         self.frame = frame
         self.seq_start = start
         self.seq_end = end
         self.peptide_mass = peptide_mass
+        if features is None:
+            # The legacy translation always carried the default protein
+            # features: cleavage site, miscellaneous, and tag.
+            features = [SequenceFeature(name) for name in PROTEIN_FEATURE_TYPES]
+        self.features = list(features)
 
     def get_sequence(self) -> str:
         """Return the translated protein sequence.
@@ -113,6 +123,180 @@ class ProteinSequence:
         }
 
 
+class SequenceFeature:
+    """Represents one annotated feature on a DNA or protein sequence."""
+
+    def __init__(
+        self,
+        feature_type: str = "",
+        feature_name: str = "",
+        start: int = 0,
+        end: int = 0,
+        direction: str = "forward",
+        descriptor_type: str = "",
+        descriptor_name: str = "",
+    ) -> None:
+        """Create a feature with its type, name, coordinates, and descriptors.
+
+        The size is the absolute difference between the end and start
+        coordinates, as in the legacy calculation.
+
+        :param feature_type: feature category, for example "Promoter"; empty
+            for the default protein features.
+        :param feature_name: feature value, for example "lacO1"; empty when the
+            feature carries no value.
+        :param start: one based inclusive feature start coordinate, or zero
+            when the feature has no resolved position.
+        :param end: one based inclusive feature end coordinate, or zero when
+            the feature has no resolved position.
+        :param direction: reading direction of the feature, "forward" or
+            "reverse"; defaults to "forward" as in the legacy constructor.
+        :param descriptor_type: descriptor category such as "Tag Position".
+        :param descriptor_name: descriptor value such as "N-terminus".
+        """
+        self.feature_type = feature_type
+        self.feature_name = feature_name
+        self.start = start
+        self.end = end
+        self.direction = direction
+        self.descriptor_type = descriptor_type
+        self.descriptor_name = descriptor_name
+        self.size = abs(end - start)
+
+    def get_feature_type(self) -> str:
+        """Return the feature type.
+
+        :return: feature category such as "Promoter".
+        """
+        return self.feature_type
+
+    def set_feature_type(self, feature_type: str) -> None:
+        """Set the feature type.
+
+        :param feature_type: feature category to assign.
+        """
+        self.feature_type = feature_type
+
+    def get_feature_name(self) -> str:
+        """Return the feature name.
+
+        :return: feature value such as "lacO1"; empty when the feature carries
+            no value.
+        """
+        return self.feature_name
+
+    def set_feature_name(self, feature_name: str) -> None:
+        """Set the feature name.
+
+        :param feature_name: feature value to assign.
+        """
+        self.feature_name = feature_name
+
+    def get_feature_start(self) -> int:
+        """Return the one based inclusive feature start coordinate.
+
+        :return: one based inclusive start coordinate, or zero when unresolved.
+        """
+        return self.start
+
+    def set_feature_start(self, start: int) -> None:
+        """Set the one based inclusive feature start coordinate.
+
+        :param start: one based inclusive start coordinate to assign.
+        """
+        self.start = start
+
+    def get_feature_end(self) -> int:
+        """Return the one based inclusive feature end coordinate.
+
+        :return: one based inclusive end coordinate, or zero when unresolved.
+        """
+        return self.end
+
+    def set_feature_end(self, end: int) -> None:
+        """Set the one based inclusive feature end coordinate.
+
+        :param end: one based inclusive end coordinate to assign.
+        """
+        self.end = end
+
+    def get_feature_direction(self) -> str:
+        """Return the reading direction of the feature.
+
+        :return: "forward" or "reverse".
+        """
+        return self.direction
+
+    def set_feature_direction(self, direction: str) -> None:
+        """Set the reading direction of the feature.
+
+        :param direction: "forward" or "reverse" to assign.
+        """
+        self.direction = direction
+
+    def get_feature_size(self) -> int:
+        """Return the size of the feature.
+
+        :return: absolute difference between the end and start coordinates, as
+            in the legacy calculation.
+        """
+        return self.size
+
+    def set_feature_size(self, size: int) -> None:
+        """Set the size of the feature.
+
+        :param size: feature size to assign.
+        """
+        self.size = size
+
+    def get_feature_descriptor_type(self) -> str:
+        """Return the descriptor type of the feature.
+
+        :return: descriptor category such as "Tag Position"; empty when the
+            feature has no descriptor.
+        """
+        return self.descriptor_type
+
+    def set_feature_descriptor_type(self, descriptor_type: str) -> None:
+        """Set the descriptor type of the feature.
+
+        :param descriptor_type: descriptor category to assign.
+        """
+        self.descriptor_type = descriptor_type
+
+    def get_feature_descriptor_name(self) -> str:
+        """Return the descriptor name of the feature.
+
+        :return: descriptor value such as "N-terminus"; empty when the feature
+            has no descriptor.
+        """
+        return self.descriptor_name
+
+    def set_feature_descriptor_name(self, descriptor_name: str) -> None:
+        """Set the descriptor name of the feature.
+
+        :param descriptor_name: descriptor value to assign.
+        """
+        self.descriptor_name = descriptor_name
+
+    def to_dict(self) -> dict:
+        """Serialize this feature to a JSON compatible dictionary.
+
+        :return: dictionary with the feature fields and coordinates.
+        :failure: none.
+        """
+        return {
+            "type": self.feature_type,
+            "name": self.feature_name,
+            "start": self.start,
+            "end": self.end,
+            "direction": self.direction,
+            "size": self.size,
+            "descriptor_type": self.descriptor_type,
+            "descriptor_name": self.descriptor_name,
+        }
+
+
 # Amino acid assigned to each DNA triplet. Mirrors the legacy ProteinHandler
 # codon table, which matches the standard genetic code (NCBI table 1).
 _TRIPHLET_TABLE = {
@@ -151,6 +335,33 @@ _MW_FRAGMENT_CORRECTION = 61.964
 # OpenFreezer restriction analysis over all enzymes. The batch caches its
 # search results per sequence, which keeps repeated full-set analyses cheap.
 _ALL_ENZYMES_BATCH = RestrictionBatch(AllEnzymes)
+
+# Feature types carried by the legacy OpenFreezer sequence classes, ported
+# from the DNA, protein, and RNA feature name lists in cgi/sequence.py. The
+# DNA list covers cloning sites, linkers, inserts, and the expression
+# features; the protein list carries the default features of a translation;
+# the RNA list is empty in the legacy code.
+DNA_FEATURE_TYPES = (
+    "5' Cloning Site",
+    "3' Cloning Site",
+    "5' Linker",
+    "3' Linker",
+    "cDNA",
+    "Cleavage Site",
+    "Intron",
+    "Miscellaneous",
+    "Origin of Replication",
+    "PolyA Tail",
+    "Promoter",
+    "Restriction Site",
+    "Selectable Marker",
+    "Tag",
+    "Transcription Terminator",
+)
+
+PROTEIN_FEATURE_TYPES = ("Cleavage Site", "Miscellaneous", "Tag")
+
+RNA_FEATURE_TYPES = ()
 
 
 class SequenceService:

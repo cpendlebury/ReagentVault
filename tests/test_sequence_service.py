@@ -14,8 +14,15 @@ from Bio.Seq import Seq
 from Bio.SeqUtils import MeltingTemp, molecular_weight
 from Bio.Restriction import AllEnzymes, BstXI, EcoRI
 
-from app.services.sequence_service import _TRIPHLET_TABLE as _CODON_TABLE
-from app.services.sequence_service import SequenceService
+from app.services.sequence_service import (
+    DNA_FEATURE_TYPES,
+    _TRIPHLET_TABLE as _CODON_TABLE,
+    PROTEIN_FEATURE_TYPES,
+    RNA_FEATURE_TYPES,
+    SequenceFeature,
+    SequenceService,
+)
+from app.services.sequence_service import ProteinSequence
 
 HPO3_MASS = 79.97
 
@@ -205,6 +212,98 @@ def test_find_vector_ors_returns_no_orf_for_short_peptide():
     sequence = "ATG" + "GCT" * 20 + "TAA"
     results = SequenceService.find_vector_ors(sequence, 1)
     assert results == []
+
+
+# ---------------------------------------------------------------------
+# Sequence features and annotations
+# ---------------------------------------------------------------------
+
+
+def test_sequence_feature_defaults():
+    """A default feature has no type or name and the forward direction."""
+    feature = SequenceFeature()
+    assert feature.get_feature_type() == ""
+    assert feature.get_feature_name() == ""
+    assert feature.get_feature_start() == 0
+    assert feature.get_feature_end() == 0
+    assert feature.get_feature_direction() == "forward"
+    assert feature.get_feature_size() == 0
+    assert feature.get_feature_descriptor_type() == ""
+    assert feature.get_feature_descriptor_name() == ""
+
+
+def test_sequence_feature_overloaded_constructor():
+    """The overloaded constructor assigns type, name, coordinates, direction, and descriptors."""
+    feature = SequenceFeature("Promoter", "lacO1", 100, 200, "reverse", "Expression System", "E. coli")
+    assert feature.get_feature_type() == "Promoter"
+    assert feature.get_feature_name() == "lacO1"
+    assert feature.get_feature_start() == 100
+    assert feature.get_feature_end() == 200
+    assert feature.get_feature_direction() == "reverse"
+    assert feature.get_feature_descriptor_type() == "Expression System"
+    assert feature.get_feature_descriptor_name() == "E. coli"
+
+
+def test_sequence_feature_size_is_absolute_coordinate_difference():
+    """The feature size is the absolute difference between end and start, as in the legacy code."""
+    assert SequenceFeature("Tag", "GFP", 5, 9).get_feature_size() == 4
+    assert SequenceFeature("Tag", "GFP", 5, 5).get_feature_size() == 0
+
+
+def test_sequence_feature_to_dict_carries_all_fields():
+    """The feature serializes to a dictionary with type, name, coordinates, direction, size, and descriptors."""
+    feature = SequenceFeature("Promoter", "lacO1", 100, 200, "reverse", "Expression System", "E. coli")
+    assert feature.to_dict() == {
+        "type": "Promoter",
+        "name": "lacO1",
+        "start": 100,
+        "end": 200,
+        "direction": "reverse",
+        "size": 100,
+        "descriptor_type": "Expression System",
+        "descriptor_name": "E. coli",
+    }
+
+
+def test_protein_sequence_carries_legacy_default_features():
+    """A translation result carries the legacy default protein features."""
+    result = ProteinSequence("MK*", 1, 1, 4, 100.0)
+    assert [feature.get_feature_type() for feature in result.features] == ["Cleavage Site", "Miscellaneous", "Tag"]
+
+
+def test_protein_sequence_accepts_custom_features():
+    """A translation result can carry caller supplied features."""
+    feature = SequenceFeature("Promoter", "lacO1", 10, 20, "forward")
+    result = ProteinSequence("MK*", 1, 1, 4, 100.0, features=[feature])
+    assert result.features == [feature]
+
+
+def test_dna_feature_types_are_the_legacy_list():
+    """The DNA feature taxonomy carries the cloning sites, linkers, inserts, and expression features."""
+    for feature_type in (
+        "5' Cloning Site",
+        "3' Cloning Site",
+        "5' Linker",
+        "3' Linker",
+        "cDNA",
+        "Cleavage Site",
+        "Intron",
+        "Miscellaneous",
+        "Origin of Replication",
+        "PolyA Tail",
+        "Promoter",
+        "Restriction Site",
+        "Selectable Marker",
+        "Tag",
+        "Transcription Terminator",
+    ):
+        assert feature_type in DNA_FEATURE_TYPES
+
+
+def test_protein_and_rna_feature_types_are_defined():
+    """The protein feature defaults and the RNA feature list are defined."""
+    assert PROTEIN_FEATURE_TYPES == ("Cleavage Site", "Miscellaneous", "Tag")
+    assert RNA_FEATURE_TYPES == ()
 
 
 # ---------------------------------------------------------------------

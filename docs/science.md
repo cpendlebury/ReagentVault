@@ -26,7 +26,7 @@ conventions and limitations below were established by a validity review
 | RNA molecular weight | Not ported | — |
 | ORF scanning (`findVectorORFs`) | Ported | Two regression tests. |
 | Restriction analysis | Ported; linear and circular maps | Biopython `Bio.Restriction`; regression and cross-check tests. |
-| Sequence features and annotations | Not ported | — |
+| Sequence features and annotations | Ported (model and feature types); storage and scoping pending | Unit tests. |
 | Vector construction, primer mapping, export | Not ported | — |
 
 No parity test has yet compared ReagentVault output with legacy OpenFreezer
@@ -171,6 +171,25 @@ Biopython's `Bio.Restriction`, as the legacy OpenFreezer analysis did.
 The legacy handling of degenerate and hybrid restriction sites is delegated to
 Biopython 1.88, which is the behaviour the port preserves.
 
+### Sequence features
+
+A sequence feature annotates a DNA or protein sequence with a type, a name,
+coordinates, and optionally a descriptor.
+
+- The feature type is a category such as "Promoter" or "Tag"; the feature name
+  is the value such as "lacO1".
+- Start and end are one based and inclusive, or zero when unresolved; the size
+  is the absolute difference between end and start, as in the legacy
+  calculation.
+- The direction is "forward" or "reverse" and defaults to "forward", as in the
+  legacy constructor. The descriptor type and name carry the feature
+  description, for example "Tag Position" with "N-terminus".
+- Protein translations carry the legacy default features, "Cleavage Site",
+  "Miscellaneous", and "Tag"; callers may attach a custom feature list.
+
+Storing features against reagents and scoping them to vector or insert types
+is still pending.
+
 ## Validation rules
 
 | Input | Behaviour |
@@ -220,11 +239,15 @@ From the checklist in the formal plan, section 13:
 - Parity testing against legacy output for a worked example.
 - Confirmation of the legacy Tm formula against the User Guide.
 - RNA molecular weight (`calculateMW_RNA`).
-- Sequence features, vector construction, oligo mapping, and GenBank and FASTA
-  export.
+- Vector construction, oligo mapping, and GenBank and FASTA export.
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **Sequence feature model port.** `SequenceFeature` now models type, name,
+  start, end, direction, size, and descriptor, and protein translations carry
+  the legacy default features. The feature type taxonomy is carried as module
+  constants.
 
 - **Restriction analysis port.** `SequenceService` now searches the full known
   enzyme set or a named subset with Biopython's `Bio.Restriction`, treating
