@@ -24,13 +24,22 @@
 #     and melting temperature functions with ValueError. The legacy code
 #     counted N in the length but not in the mass or Tm numerators, producing
 #     silently wrong values. That defect is not carried over.
+#   - Restriction analysis runs on Biopython's Bio.Restriction. The full known
+#     enzyme set, or a named subset, is searched over a linear or circular
+#     sequence. Cut positions are one based and point at the first base of the
+#     3' fragment, that is the first base after the cut on the forward strand.
+#     Circular sequences are searched across the boundary between the last and
+#     the first base. Ambiguous IUPAC recognition sites and degenerate enzymes
+#     are handled by Biopython, as in the legacy analysis.
 #
 # Known gaps: translation skips codons that contain N without reporting them,
 # as the legacy code did. ORF scanning (legacy findVectorORFs) is not ported.
-# RNA calculations and degenerate codon handling are pending.
+# RNA calculations and degenerate codon handling are pending. Restriction
+# analysis is not exposed through the API yet.
 
 from Bio.Seq import Seq
 from Bio.SeqUtils import MeltingTemp
+from Bio.Restriction import AllEnzymes, Analysis, FormattedSeq, RestrictionBatch
 
 
 class ProteinSequence:
@@ -137,6 +146,11 @@ _NN_MIN_LENGTH = 8
 
 _MW_BASE_MASSES = {"A": 313.209, "G": 329.208, "C": 289.184, "T": 304.196}
 _MW_FRAGMENT_CORRECTION = 61.964
+
+# Restriction batch over the full known enzyme set, as used by the legacy
+# OpenFreezer restriction analysis over all enzymes. The batch caches its
+# search results per sequence, which keeps repeated full-set analyses cheap.
+_ALL_ENZYMES_BATCH = RestrictionBatch(AllEnzymes)
 
 
 class SequenceService:
@@ -552,3 +566,126 @@ class SequenceService:
                         results.append(ProteinSequence(orf, frame, seq_start, seq_end, peptide_mass))
 
         return results
+
+    # ------------------------------------------------------------------
+    # Restriction analysis
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _restriction_formatted(sequence: str, linear: bool) -> FormattedSeq:
+        """Normalize a DNA string and wrap it for Biopython restriction analysis.
+
+        Whitespace is removed because sequences are often pasted with line
+        breaks. The text is upper cased, as BioPython's restriction code
+        compares case insensitively. IUPAC ambiguity codes are kept because
+        degenerate restriction sites are meaningful in this analysis, unlike
+        the mass, GC, and Tm functions which reject ambiguous bases.
+
+        :param sequence: input DNA sequence, possibly containing whitespace.
+        :param linear: True for a linear molecule, False for a circular one.
+        :return: Biopython FormattedSeq carrying the sequence and its topology.
+        :failure: raises ValueError when a character outside the IUPAC
+            nucleotide alphabet is present.
+        """
+        cleaned = "".join((sequence or "").split()).upper()
+        for char in cleaned:
+            if not ("A" <= char <= "Z"):
+                raise ValueError(f"Unsupported character '{char}' in DNA sequence; only IUPAC nucleotide codes are allowed.")
+        return FormattedSeq(Seq(cleaned), linear=linear)
+
+    @staticmethod
+    def find_restriction_sites(
+        sequence: str,
+        linear: bool = True,
+        enzymes: list[str] | None = None,
+    ) -> dict[str, list[int]]:
+        """Return the restriction map of a DNA sequence.
+
+        The search runs over a Biopython RestrictionBatch, either the full
+        known enzyme set or the requested subset. The cut positions follow the
+        OpenFreezer convention: one based, pointing at the first base of the
+        3' fragment, that is the first base after the cut on the forward strand.
+        A circular sequence is searched across the boundary between the last
+        and the first base of the molecule.
+
+        :param sequence: input DNA sequence; IUPAC ambiguity codes are allowed
+            and degenerate enzyme recognition sites are honoured.
+        :param linear: True for a linear molecule, False for a circular one.
+        :param enzymes: optional list of enzyme names restricting the search;
+            the full enzyme set is used when None.
+        :return: mapping of enzyme name to the sorted list of cutting
+            positions, empty when the enzyme does not cut the sequence, as in
+            the legacy analysis.
+        :failure: raises ValueError for unsupported characters or unknown
+            enzyme names.
+        """
+        batch = _ALL_ENZYMES_BATCH if enzymes is None else RestrictionBatch(enzymes)
+        formatted = SequenceService._restriction_formatted(sequence, linear)
+        analysis = Analysis(batch, formatted, linear=linear)
+        results = analysis.full()
+        return {str(enzyme): sorted(results[enzyme]) for enzyme in sorted(results, key=str)}
+
+    @staticmethod
+    def calculate_digest_bands(
+        sequence: str,
+        linear: bool = True,
+        enzymes: list[str] | None = None,
+    ) -> list[int]:
+        """Return the sorted sizes of the fragments a restriction digest yields.
+
+        The band sizes are the distances between the sorted cutting positions
+        of every enzyme that cuts the sequence, combined across the enzymes and
+        sorted. For a linear molecule the fragments are the sequence before the
+        first cut, between consecutive cuts, and after the last cut. For a
+        circular molecule the fragments wrap from the last cut back to the
+        first, so the last band is measured from the final cut to the first one.
+
+        :param sequence: input DNA sequence; IUPAC ambiguity codes are allowed.
+        :param linear: True for a linear molecule, False for a circular one.
+        :param enzymes: optional list of enzyme names restricting the search;
+            the full enzyme set is used when None.
+        :return: sorted list of fragment sizes in nucleotides; a molecule with
+            no cutting site is a single fragment of the full sequence length.
+        :failure: raises ValueError for unsupported characters or unknown
+            enzyme names.
+        """
+        sites = SequenceService.find_restriction_sites(sequence, linear, enzymes)
+        cleaned = "".join((sequence or "").split()).upper()
+        length = len(cleaned)
+        positions = sorted(cut for cuts in sites.values() for cut in cuts)
+
+        if not positions:
+            # An undigested molecule is a single fragment of the full length.
+            return [length]
+
+        if linear:
+            bands = [positions[0] - 1]
+            bands.extend(current - previous for previous, current in zip(positions, positions[1:]))
+            bands.append(length - positions[-1] + 1)
+        else:
+            bands = [current - previous for previous, current in zip(positions, positions[1:])]
+            bands.append(length - positions[-1] + positions[0])
+
+        return sorted(bands)
+
+    @staticmethod
+    def get_restriction_enzyme(enzyme_name: str) -> dict:
+        """Return the cut description for one restriction enzyme.
+
+        The description comes from Biopython's elucidate method, which renders
+        the recognition site with the cut positions marked, and the compatible
+        end calculation lists the enzymes that produce compatible overhangs.
+
+        :param enzyme_name: name of the enzyme, as used by BioPython, for
+            example "EcoRI".
+        :return: dictionary with the enzyme name, the recognition site, the
+            BioPython cut description, and the enzymes with compatible ends.
+        :failure: raises ValueError when the enzyme is not in the known set.
+        """
+        enzyme = RestrictionBatch([enzyme_name]).get(enzyme_name)
+        return {
+            "name": str(enzyme),
+            "site": enzyme.site,
+            "elucidate": enzyme.elucidate(),
+            "compatible_ends": [str(e) for e in enzyme.compatible_end()],
+        }

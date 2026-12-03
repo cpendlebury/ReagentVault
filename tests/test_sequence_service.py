@@ -12,6 +12,7 @@ import random
 import pytest
 from Bio.Seq import Seq
 from Bio.SeqUtils import MeltingTemp, molecular_weight
+from Bio.Restriction import AllEnzymes, BstXI, EcoRI
 
 from app.services.sequence_service import _TRIPHLET_TABLE as _CODON_TABLE
 from app.services.sequence_service import SequenceService
@@ -204,3 +205,108 @@ def test_find_vector_ors_returns_no_orf_for_short_peptide():
     sequence = "ATG" + "GCT" * 20 + "TAA"
     results = SequenceService.find_vector_ors(sequence, 1)
     assert results == []
+
+
+# ---------------------------------------------------------------------
+# Restriction analysis (legacy restriction analysis)
+# ---------------------------------------------------------------------
+
+
+def test_find_restriction_sites_linear_single_cut():
+    """EcoRI cuts a single GAATTC site at the first base of the 3' fragment."""
+    assert SequenceService.find_restriction_sites("GAATTC", linear=True, enzymes=["EcoRI"]) == {"EcoRI": [2]}
+
+
+def test_find_restriction_sites_linear_multiple_cuts():
+    """EcoRI reports both cutting positions of a linear sequence with two sites."""
+    assert SequenceService.find_restriction_sites("GAATTCGAATTC", linear=True, enzymes=["EcoRI"]) == {"EcoRI": [2, 8]}
+
+
+def test_find_restriction_sites_circular_searches_across_boundary():
+    """A circular vector is searched across the boundary between last and first base."""
+    assert SequenceService.find_restriction_sites("CCGGAATT", linear=False, enzymes=["EcoRI"]) == {"EcoRI": [5]}
+    assert SequenceService.find_restriction_sites("GAATTCGAATTC", linear=False, enzymes=["EcoRI"]) == {"EcoRI": [2, 8]}
+
+
+def test_find_restriction_sites_honours_degenerate_site():
+    """A degenerate recognition site is matched by the ambiguous enzyme."""
+    assert SequenceService.find_restriction_sites("CCANNNNNNTGG", linear=True, enzymes=["BstXI"]) == {"BstXI": [9]}
+
+
+def test_find_restriction_sites_over_full_enzyme_set():
+    """The full enzyme set finds the known cutter and reports the others as non cutting."""
+    sites = SequenceService.find_restriction_sites("GAATTC", linear=True)
+    assert sites["EcoRI"] == [2]
+    assert sites["BamHI"] == []
+
+
+def test_restriction_cuts_match_biopython():
+    """Cutting positions agree with Biopython's restriction search, linear and circular."""
+    assert SequenceService.find_restriction_sites("GAATTC", linear=True, enzymes=["EcoRI"])["EcoRI"] == EcoRI.search(Seq("GAATTC"))
+    assert SequenceService.find_restriction_sites("GAATTC", linear=False, enzymes=["EcoRI"])["EcoRI"] == EcoRI.search(Seq("GAATTC"), False)
+    assert SequenceService.find_restriction_sites("GAATTCGAATTC", linear=True, enzymes=["EcoRI"])["EcoRI"] == EcoRI.search(Seq("GAATTCGAATTC"))
+
+
+def test_degenerate_restriction_cuts_match_biopython():
+    """Degenerate enzyme sites agree with Biopython's ambiguous site handling."""
+    assert SequenceService.find_restriction_sites("CCANNNNNNTGG", linear=True, enzymes=["BstXI"])["BstXI"] == BstXI.search(Seq("CCANNNNNNTGG"))
+
+
+def test_find_restriction_sites_ignores_whitespace():
+    """Line breaks from pasted sequences do not affect the restriction map."""
+    assert SequenceService.find_restriction_sites("GA\nATTC", linear=True, enzymes=["EcoRI"]) == {"EcoRI": [2]}
+
+
+def test_digest_bands_linear_single_cut():
+    """A linear digest with one cut has the fragments before and after the cut."""
+    assert SequenceService.calculate_digest_bands("GAATTC", linear=True, enzymes=["EcoRI"]) == [1, 5]
+
+
+def test_digest_bands_linear_multiple_cuts():
+    """A linear digest with two cuts has the fragments before, between, and after the cuts."""
+    assert SequenceService.calculate_digest_bands("GAATTCGAATTC", linear=True, enzymes=["EcoRI"]) == [1, 5, 6]
+
+
+def test_digest_bands_circular_multiple_cuts():
+    """A circular digest wraps from the last cut back to the first, giving two equal bands."""
+    assert SequenceService.calculate_digest_bands("GAATTCGAATTC", linear=False, enzymes=["EcoRI"]) == [6, 6]
+
+
+def test_digest_bands_circular_single_cut_is_full_length():
+    """One cut on a circular molecule leaves a single fragment of the full length."""
+    assert SequenceService.calculate_digest_bands("GAATTC", linear=False, enzymes=["EcoRI"]) == [6]
+
+
+def test_digest_bands_undigested_molecule_is_single_fragment():
+    """A sequence that no enzyme cuts is a single undigested fragment."""
+    assert SequenceService.calculate_digest_bands("ACGT", linear=True, enzymes=["EcoRI"]) == [4]
+
+
+def test_get_restriction_enzyme_returns_cut_description():
+    """The enzyme description carries the recognition site and the cut notation."""
+    info = SequenceService.get_restriction_enzyme("EcoRI")
+    assert info["name"] == "EcoRI"
+    assert info["site"] == "GAATTC"
+    assert info["elucidate"] == "G^AATT_C"
+    assert "EcoRI" in info["compatible_ends"]
+
+
+def test_get_restriction_enzyme_for_degenerate_site():
+    """The description of a degenerate enzyme carries its ambiguous site."""
+    info = SequenceService.get_restriction_enzyme("BstXI")
+    assert info["name"] == "BstXI"
+    assert info["site"] == "CCANNNNNNTGG"
+    assert info["elucidate"] == "CCAN_NNNN^NTGG"
+
+
+@pytest.mark.parametrize("method", ["find_restriction_sites", "calculate_digest_bands"])
+def test_restriction_functions_reject_unsupported_characters(method):
+    """Restriction analysis rejects characters outside the IUPAC nucleotide alphabet."""
+    with pytest.raises(ValueError):
+        getattr(SequenceService, method)("GA1TTC", linear=True, enzymes=["EcoRI"])
+
+
+def test_find_restriction_sites_rejects_unknown_enzyme():
+    """Restriction analysis rejects enzyme names that are not in the known set."""
+    with pytest.raises(ValueError):
+        SequenceService.find_restriction_sites("GAATTC", linear=True, enzymes=["NotARealEnzyme"])

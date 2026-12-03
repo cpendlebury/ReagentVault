@@ -70,7 +70,7 @@ do not build HTTP responses.
 | `ReagentService` | Reagent types, reagents, chemical safety records. |
 | `LocationService` | Containers, wells, preps. |
 | `UserService` | User creation, lookup, credential check. |
-| `SequenceService` | DNA and protein calculations. No database state. |
+| `SequenceService` | DNA and protein calculations, including restriction analysis. No database state. |
 
 ## Models
 
@@ -112,6 +112,7 @@ The reagent, location, and sequence logic is ported from OpenFreezer's Python
 |---|---|
 | `SequenceService.calculate_gc`, `calculate_mw`, `calculate_tm`, `reverse_complement` | `sequence_handler.py` (`DNAHandler`) |
 | `SequenceService.translate`, `translate_all`, `calculate_peptide_mass` | `sequence_handler.py` (`ProteinHandler`) |
+| `SequenceService.find_restriction_sites`, `calculate_digest_bands`, `get_restriction_enzyme` | `cgi/restriction.py`, `cgi/restriction_map.py` |
 | `LocationService` well labelling, container geometry | `well.py`, `container.py` |
 | `ReagentType`, `Reagent` | `reagent.py`, `reagent_handler.py` (generic parts only) |
 | `Chemical` | chemical fields in `reagent_handler.py` |

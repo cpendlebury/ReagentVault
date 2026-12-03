@@ -25,7 +25,7 @@ conventions and limitations below were established by a validity review
 | Peptide mass | Ported; rejects non-amino-acid characters | Biopython, agreement within 0.0005 kDa |
 | RNA molecular weight | Not ported | — |
 | ORF scanning (`findVectorORFs`) | Ported | Two regression tests. |
-| Restriction analysis | Not ported | — |
+| Restriction analysis | Ported; linear and circular maps | Biopython `Bio.Restriction`; regression and cross-check tests. |
 | Sequence features and annotations | Not ported | — |
 | Vector construction, primer mapping, export | Not ported | — |
 
@@ -144,12 +144,41 @@ first `*`.
 - Any other character raises `ValueError`. The legacy code printed an error
   and returned `0.0`.
 
+### Restriction analysis
+
+The restriction analysis searches a DNA sequence against an enzyme set with
+Biopython's `Bio.Restriction`, as the legacy OpenFreezer analysis did.
+
+- Vectors are treated as circular molecules and inserts as linear ones. The
+  legacy vector branch of `cgi/restriction.py` set the topology to circular and
+  the insert branch to linear.
+- Cut positions are one based and point at the first base of the 3' fragment,
+  that is the first base after the cut on the forward strand. For a linear
+  molecule the digest fragments are the sequence before the first cut, between
+  consecutive cuts, and after the last cut. For a circular molecule the last
+  fragment wraps from the final cut back to the first, so the last band is
+  measured from the final cut to the first one.
+- A molecule that no enzyme cuts is a single fragment of the full sequence
+  length.
+- Ambiguous bases (IUPAC codes) are accepted and degenerate enzyme recognition
+  sites are honoured, because Biopython's restriction code matches them. The
+  mass, GC, and Tm functions reject ambiguous bases; restriction analysis does
+  not.
+- The cut description of an enzyme comes from Biopython's `elucidate` method,
+  which marks the cut on the forward and reverse strands, and the compatible end
+  calculation lists the enzymes that produce compatible overhangs.
+
+The legacy handling of degenerate and hybrid restriction sites is delegated to
+Biopython 1.88, which is the behaviour the port preserves.
+
 ## Validation rules
 
 | Input | Behaviour |
 |---|---|
 | Whitespace (spaces, tabs, line breaks) | Removed before calculation. Pasted sequences are accepted. |
 | N or any IUPAC ambiguity code in mass, GC, or Tm | `ValueError`. The legacy code counted N in the length but not in the numerators, producing silently wrong values; this is not carried over. |
+| Unsupported character in a restriction sequence | `ValueError`. Restriction analysis accepts IUPAC ambiguity codes and rejects characters outside the IUPAC nucleotide alphabet. |
+| Unknown restriction enzyme name | `ValueError`. |
 | Lower case | Accepted; converted to upper case. |
 | Empty sequence | Mass and Tm return `-1`; GC returns `0`. |
 | Non-amino-acid character in peptide mass | `ValueError`. |
@@ -164,6 +193,8 @@ first `*`.
   from Python.
 - No sequences are stored. The legacy `Sequences_tbl` has no ReagentVault
   equivalent yet.
+- Overlapping restriction sites keep the behaviour of Biopython 1.88, as in the
+  legacy analysis; the overlapping-site limitation is tracked as an open item.
 
 ## Verification
 
@@ -173,8 +204,8 @@ Tests are in `tests/test_sequence_service.py`. They have two kinds:
   catch changes to the arithmetic but do not show that the formulas are right.
 - **Cross-check tests** compare with Biopython, an independent implementation.
   They include the standard codon table, frame-one translation of random
-  sequences, peptide mass, the Wallace rule, nearest-neighbour Tm, and the HPO₃
-  offset.
+  sequences, peptide mass, the Wallace rule, nearest-neighbour Tm, the HPO₃
+  offset, restriction cut positions, and restriction band sizes.
 
 A cross-check does not prove that a convention is the right one for a given
 lab. The convention choice is documented above so that a lab can decide.
@@ -189,12 +220,17 @@ From the checklist in the formal plan, section 13:
 - Parity testing against legacy output for a worked example.
 - Confirmation of the legacy Tm formula against the User Guide.
 - RNA molecular weight (`calculateMW_RNA`).
-- Restriction analysis, using Biopython's `Bio.Restriction`.
 - Sequence features, vector construction, oligo mapping, and GenBank and FASTA
   export.
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **Restriction analysis port.** `SequenceService` now searches the full known
+  enzyme set or a named subset with Biopython's `Bio.Restriction`, treating
+  vectors as circular and inserts as linear, and computes linear and circular
+  digest band sizes. Regression and Biopython cross-check tests were added in
+  the same change. The API does not expose the analysis yet.
 
 - **Validity review, after commit `de7f24f`.** Documented the molecular weight
   convention and the legacy Tm limits. Added the nearest-neighbour Tm. Made
