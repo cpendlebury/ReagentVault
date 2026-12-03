@@ -10,6 +10,7 @@ from .container import Container
 from .prep import Prep
 from .reagent import Reagent
 from .reagent_type import ReagentType
+from .user import User
 from .well import Well
 
-__all__ = ["Chemical", "Container", "Prep", "Reagent", "ReagentType", "Well"]
+__all__ = ["Chemical", "Container", "Prep", "Reagent", "ReagentType", "User", "Well"]

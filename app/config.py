@@ -30,6 +30,9 @@ class Configuration:
     #: through the SQLAlchemy session rather than relying on ORM change events.
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
+    #: Enables Flask-WTF CSRF protection for state changing API methods.
+    WTF_CSRF_ENABLED = True
+
 
 class TestingConfig(Configuration):
     """Configuration used by the automated test suite."""
@@ -40,3 +43,7 @@ class TestingConfig(Configuration):
     #: Enables Flask test-mode behaviour such as the test client and relaxed
     #: error handling during assertions.
     TESTING = True
+
+    #: Disables CSRF protection so that the automated test suite may post
+    #: JSON payloads without a token.
+    WTF_CSRF_ENABLED = False

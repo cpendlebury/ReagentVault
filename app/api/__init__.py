@@ -13,5 +13,5 @@ from flask import Blueprint
 
 api = Blueprint("api", __name__, url_prefix="/api")
 
-from . import chemicals, locations, reagent_types, reagents  # noqa: E402,F401
+from . import auth, chemicals, locations, reagent_types, reagents  # noqa: E402,F401
 from . import health  # noqa: E402,F401

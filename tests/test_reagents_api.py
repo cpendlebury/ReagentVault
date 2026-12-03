@@ -21,8 +21,19 @@ def app():
 
 @pytest.fixture()
 def client(app):
-    """Return a Flask test client bound to the test application."""
-    return app.test_client()
+    """Return a Flask test client authenticated as a seeded user."""
+    from app.services import UserService
+
+    with app.app_context():
+        UserService().create_user(email="reagent-tests@example.com", password="test-password-123")
+
+    test_client = app.test_client()
+    login = test_client.post(
+        "/api/auth/login",
+        json={"email": "reagent-tests@example.com", "password": "test-password-123"},
+    )
+    assert login.status_code == 200
+    return test_client
 
 
 @pytest.fixture()
