@@ -1,17 +1,36 @@
 # ReagentVault sequence service.
 #
 # Role: computes the sequence properties that OpenFreezer calculated over DNA
-# reagents and vectors: nucleotide squeezing, GC content, molecular weight,
-# melting temperature, reverse complement, translation, and peptide mass.
+# reagents and vectors: nucleotide validation, GC content, molecular weight,
+# melting temperature (legacy approximation and nearest-neighbour), reverse
+# complement, translation, and peptide mass.
 #
 # Direction of control: the service exposes pure functions over sequence
-# strings; no database state is consulted.
+# strings; no database state is consulted and no HTTP route calls it yet.
 #
-# Known gaps: only the DNA calculations of the legacy DNAHandler and the
-# translation paths of the legacy ProteinHandler are ported so far; degenerate
-# codon handling and RNA calculations are pending.
+# Conventions (these are part of the contract, not incidental):
+#   - Molecular weight assumes a linear single stranded oligonucleotide with a
+#     5' hydroxyl and 3' hydroxyl. Biopython's molecular_weight assumes a 5'
+#     phosphate, which adds one HPO3 (about 79.97 Da). The two results differ
+#     by that amount for the same sequence.
+#   - The legacy melting temperature for sequences of 14 or more bases,
+#     64.9 + 41 * (G + C - 16.4) / N, is a Marmur-style approximation with no
+#     salt or primer concentration correction. It can differ from the
+#     nearest-neighbour value by several degrees for GC-rich or long oligos.
+#     It is kept for legacy parity. Use calculate_tm_nn for primer work.
+#   - The short-sequence rule, 2 * (A + T) + 4 * (G + C) for fewer than 14
+#     bases, is the Wallace rule.
+#   - Ambiguous bases (N and other IUPAC codes) are rejected by the mass, GC,
+#     and melting temperature functions with ValueError. The legacy code
+#     counted N in the length but not in the mass or Tm numerators, producing
+#     silently wrong values. That defect is not carried over.
+#
+# Known gaps: translation skips codons that contain N without reporting them,
+# as the legacy code did. ORF scanning (legacy findVectorORFs) is not ported.
+# RNA calculations and degenerate codon handling are pending.
 
 from Bio.Seq import Seq
+from Bio.SeqUtils import MeltingTemp
 
 
 class ProteinSequence:
@@ -29,8 +48,10 @@ class ProteinSequence:
 
         :param sequence: translated protein sequence.
         :param frame: one based translation frame the sequence came from.
-        :param start: sequence start coordinate.
-        :param end: sequence end coordinate.
+        :param start: one based inclusive DNA start coordinate, or -1 when
+            the translation did not resolve a start.
+        :param end: one based inclusive DNA end coordinate, or -1 when the
+            translation did not resolve an end.
         :param peptide_mass: protein molecular weight in kilodaltons.
         """
         self.sequence = sequence
@@ -42,21 +63,21 @@ class ProteinSequence:
     def get_sequence(self) -> str:
         """Return the translated protein sequence.
 
-        :return: protein sequence string.
+        :return: protein sequence string, including any terminal stop symbol.
         """
         return self.sequence
 
     def get_seq_start(self) -> int:
-        """Return the sequence start coordinate.
+        """Return the one based DNA start coordinate.
 
-        :return: zero based start coordinate.
+        :return: one based inclusive start coordinate, or -1 when unresolved.
         """
         return self.seq_start
 
     def get_seq_end(self) -> int:
-        """Return the sequence end coordinate.
+        """Return the one based DNA end coordinate.
 
-        :return: zero based end coordinate.
+        :return: one based inclusive end coordinate, or -1 when unresolved.
         """
         return self.seq_end
 
@@ -84,7 +105,7 @@ class ProteinSequence:
 
 
 # Amino acid assigned to each DNA triplet. Mirrors the legacy ProteinHandler
-# codon table, including stop codons and the ambiguous nucleotides.
+# codon table, which matches the standard genetic code (NCBI table 1).
 _TRIPHLET_TABLE = {
     "TTT": "F", "TCT": "S", "TAT": "Y", "TGT": "C", "TTC": "F", "TCC": "S", "TAC": "Y", "TGC": "C",
     "TTA": "L", "TCA": "S", "TAA": "*", "TGA": "*", "TTG": "L", "TCG": "S", "TAG": "*", "TGG": "W",
@@ -96,11 +117,26 @@ _TRIPHLET_TABLE = {
     "GTA": "V", "GCA": "A", "GAA": "E", "GGA": "G", "GTG": "V", "GCG": "A", "GAG": "E", "GGG": "G",
 }
 
+# Average residue masses in Daltons, used by the legacy peptide mass
+# calculation. These are residue masses (free amino acid minus water), so
+# adding one water mass to the sum gives the chain mass.
 _AMINO_ACID_MASSES = {
     "A": 71.08, "C": 103.14, "D": 115.09, "E": 129.12, "F": 147.18, "G": 57.05, "H": 137.14, "I": 113.16,
     "K": 128.17, "L": 113.16, "M": 131.19, "N": 114.1, "P": 97.12, "Q": 128.13, "R": 156.19, "S": 87.08,
     "T": 101.11, "V": 99.13, "W": 186.21, "Y": 163.18,
 }
+
+_WATER_MASS = 18.0
+
+# Nearest-neighbour conditions used by calculate_tm_nn. These match the
+# Biopython defaults for an oligo in excess of a non self complementary
+# partner: 50 mM sodium, 250 nM oligo, no second strand.
+_NN_SODIUM_MM = 50
+_NN_OLIGO_NM = 250
+_NN_MIN_LENGTH = 8
+
+_MW_BASE_MASSES = {"A": 313.209, "G": 329.208, "C": 289.184, "T": 304.196}
+_MW_FRAGMENT_CORRECTION = 61.964
 
 
 class SequenceService:
@@ -116,7 +152,9 @@ class SequenceService:
 
         The legacy DNAHandler kept the characters A, C, G, T and their
         lowercase forms, plus the ambiguous nucleotide N and its lowercase
-        form, dropping all other characters.
+        form, dropping all other characters. This filter is used for storage
+        normalization. The calculation functions do not use it because it
+        silently drops characters they should reject.
 
         :param sequence: input sequence that may contain non nucleotide
             characters.
@@ -125,25 +163,43 @@ class SequenceService:
         allowed = ("A", "a", "C", "c", "G", "g", "T", "t", "N", "n")
         return "".join(char for char in sequence if char in allowed)
 
+    @staticmethod
+    def _unambiguous_dna(sequence: str) -> str:
+        """Normalize a DNA string to uppercase ACGT and reject anything else.
+
+        Whitespace is removed because sequences are often pasted with line
+        breaks. Any other character, including N and IUPAC codes, raises.
+
+        :param sequence: DNA string, possibly containing whitespace.
+        :return: uppercase string containing only A, C, G, and T.
+        :failure: raises ValueError naming the first offending character.
+        """
+        cleaned = "".join(sequence.split()).upper()
+        for char in cleaned:
+            if char not in "ACGT":
+                raise ValueError(f"Unsupported character '{char}' in DNA sequence; only A, C, G, and T are allowed.")
+        return cleaned
+
     # ------------------------------------------------------------------
     # GC content
     # ------------------------------------------------------------------
 
     @staticmethod
     def calculate_gc(sequence: str) -> float:
-        """Calculate the GC content of a DNA sequence as a percentage.
+        """Calculate the GC content of an unambiguous DNA sequence as a percentage.
 
-        The percentage is the share of G and C nucleotides in the sequence,
-        rounded to two decimal places.
-
-        :param sequence: input DNA sequence.
-        :return: GC percentage, or 0 when the sequence is empty.
+        :param sequence: input DNA sequence containing only A, C, G, and T
+            (whitespace is ignored).
+        :return: GC percentage rounded to two decimals, or 0 when the sequence
+            is empty.
+        :failure: raises ValueError when the sequence contains N or any other
+            character outside A, C, G, and T.
         """
-        seq = SequenceService.squeeze(sequence.upper()).strip()
-        if len(seq) > 0:
-            gc_cont = 100 * (float(seq.count("G")) + float(seq.count("C"))) / float(len(seq))
-            return round(gc_cont, 2)
-        return 0
+        seq = SequenceService._unambiguous_dna(sequence)
+        if len(seq) == 0:
+            return 0
+        gc_cont = 100 * (seq.count("G") + seq.count("C")) / len(seq)
+        return round(gc_cont, 2)
 
     # ------------------------------------------------------------------
     # Molecular weight
@@ -151,28 +207,24 @@ class SequenceService:
 
     @staticmethod
     def calculate_mw(sequence: str) -> float:
-        """Calculate the molecular weight of a DNA sequence.
+        """Calculate the molecular weight of a linear single stranded DNA oligo.
 
-        The weight is the sum of the weighted nucleotide base masses minus a
-        constant single stranded fragment correction, rounded to two decimal
-        places. An empty sequence yields -1.
+        The mass uses the 5' hydroxyl convention described in the module
+        comment. It is not the Biopython convention, which adds a 5'
+        phosphate.
 
-        :param sequence: input DNA sequence.
-        :return: molecular weight rounded to two decimals, or -1 when empty.
+        :param sequence: input DNA sequence containing only A, C, G, and T.
+        :return: molecular weight in Daltons rounded to two decimals, or -1
+            when the sequence is empty.
+        :failure: raises ValueError when the sequence contains N or any other
+            character outside A, C, G, and T.
         """
-        seq = sequence.upper()
+        seq = SequenceService._unambiguous_dna(sequence)
         if len(seq) == 0:
             return -1
 
-        mw_dict = {"A": 313.209, "G": 329.208, "C": 289.184, "T": 304.196}
-        num_a = float(seq.count("A"))
-        num_c = float(seq.count("C"))
-        num_g = float(seq.count("G"))
-        num_t = float(seq.count("T"))
-
-        base_weight = num_a * mw_dict["A"] + num_c * mw_dict["C"] + num_g * mw_dict["G"] + num_t * mw_dict["T"]
-        mw = base_weight - 61.964
-        return round(mw, 2)
+        base_weight = sum(seq.count(base) * mass for base, mass in _MW_BASE_MASSES.items())
+        return round(base_weight - _MW_FRAGMENT_CORRECTION, 2)
 
     # ------------------------------------------------------------------
     # Melting temperature
@@ -180,18 +232,20 @@ class SequenceService:
 
     @staticmethod
     def calculate_tm(sequence: str) -> float:
-        """Calculate the melting temperature of a DNA sequence.
+        """Calculate the legacy melting temperature of a DNA sequence.
 
-        For sequences shorter than 14 bases the Tm is the pooled
-        approximation `2 * (A + T) + 4 * (G + C)`. For longer sequences the
-        empirical formula `64.9 + 41.0 * (G + C - 16.4) / length` applies. The
-        result is rounded to two decimals.
+        The Wallace rule applies below 14 bases and the Marmur-style
+        approximation applies from 14 bases upward. Both are the legacy
+        OpenFreezer formulas. Neither corrects for salt or primer
+        concentration. For primer work use calculate_tm_nn.
 
-        :param sequence: input DNA sequence.
-        :return: melting temperature rounded to two decimals, or -1 when the
-            sequence is empty.
+        :param sequence: input DNA sequence containing only A, C, G, and T.
+        :return: melting temperature in degrees Celsius rounded to two
+            decimals, or -1 when the sequence is empty.
+        :failure: raises ValueError when the sequence contains N or any other
+            character outside A, C, G, and T.
         """
-        seq = sequence.upper()
+        seq = SequenceService._unambiguous_dna(sequence)
         if len(seq) == 0:
             return -1
 
@@ -208,6 +262,30 @@ class SequenceService:
 
         return round(tm, 2)
 
+    @staticmethod
+    def calculate_tm_nn(sequence: str) -> float:
+        """Calculate the nearest-neighbour melting temperature of a DNA oligo.
+
+        Uses Biopython's Tm_NN with 50 mM sodium, 250 nM oligo, and no second
+        strand, which are the conditions listed in the module comment. This is
+        the recommended estimate for primer work.
+
+        :param sequence: input DNA sequence containing only A, C, G, and T.
+        :return: melting temperature in degrees Celsius rounded to two
+            decimals.
+        :failure: raises ValueError when the sequence is shorter than 8 bases,
+            because Biopython returns meaningless values for very short
+            sequences (for example, -41 for ATGC), or when the sequence
+            contains characters outside A, C, G, and T.
+        """
+        seq = SequenceService._unambiguous_dna(sequence)
+        if len(seq) < _NN_MIN_LENGTH:
+            raise ValueError(f"Nearest-neighbour Tm needs at least {_NN_MIN_LENGTH} bases.")
+        return round(
+            MeltingTemp.Tm_NN(seq, Na=_NN_SODIUM_MM, dnac1=_NN_OLIGO_NM, dnac2=0),
+            2,
+        )
+
     # ------------------------------------------------------------------
     # Reverse complement
     # ------------------------------------------------------------------
@@ -216,8 +294,8 @@ class SequenceService:
     def reverse_complement(sequence: str) -> str:
         """Return the reverse complement of a DNA sequence.
 
-        The complement is computed with Biopython and the result is lower
-        cased, matching the legacy behaviour.
+        The complement is computed with Biopython, which also handles N and
+        IUPAC codes. The result is lower cased to match the legacy output.
 
         :param sequence: input DNA sequence.
         :return: reverse complement of the sequence, lower cased.
@@ -232,30 +310,36 @@ class SequenceService:
     def calculate_peptide_mass(protein: str) -> float:
         """Calculate the molecular weight of a protein sequence.
 
-        The mass is the sum of the amino acid residue masses plus a water
-        mass, returned in kilodaltons. Unknown amino acids such as X yield 0.
-        Ambiguous amino acids B and Z resolve to D and E respectively.
+        The mass is the sum of residue masses plus one water mass, returned in
+        kilodaltons. The chain ends at the first stop symbol. Ambiguous B and
+        Z resolve to D and E as in the legacy code. A sequence containing X
+        returns 0.0, which is the legacy behaviour and is preserved for
+        parity.
 
-        :param protein: input protein sequence.
-        :return: protein molecular weight in kilodaltons.
+        :param protein: input protein sequence (whitespace is ignored).
+        :return: protein molecular weight in kilodaltons, or 0.0 for an empty
+            sequence or one containing X.
+        :failure: raises ValueError for any character that is not a standard
+            amino acid, B, Z, X, or a stop symbol.
         """
-        seq = (protein or "").replace("\r", "\n").replace("\t", " ").strip()
-        if len(seq) == 0 or seq.upper().find("X") >= 0:
+        seq = "".join(protein.split()).upper()
+        if len(seq) == 0 or "X" in seq:
             return 0.0
 
         mw = 0.0
         for aa in seq:
             if aa == "*":
                 break
-            upper = aa.upper()
-            if upper in _AMINO_ACID_MASSES:
-                mw += _AMINO_ACID_MASSES[upper]
-            elif upper == "B":
+            if aa in _AMINO_ACID_MASSES:
+                mw += _AMINO_ACID_MASSES[aa]
+            elif aa == "B":
                 mw += _AMINO_ACID_MASSES["D"]
-            elif upper == "Z":
+            elif aa == "Z":
                 mw += _AMINO_ACID_MASSES["E"]
+            else:
+                raise ValueError(f"Unsupported character '{aa}' in protein sequence.")
 
-        mw += 18.0
+        mw += _WATER_MASS
         return mw / 1000
 
     # ------------------------------------------------------------------
@@ -269,14 +353,17 @@ class SequenceService:
         The translation mode is selected by the legacy open/closed value.
         Recognized modes are ``open with atg``, ``open no atg``, ``closed
         with atg``, ``closed no atg``, ``special cdna with utrs``, and
-        ``non-coding``; an unrecognized value falls through with empty
-        coordinates.
+        ``non-coding`` or ``none``. Codons that contain N or any other
+        character outside A, C, G, and T are skipped silently, as the legacy
+        code did. An unrecognized mode returns an empty translation with
+        coordinates of -1.
 
         :param sequence: input DNA sequence.
         :param frame: one based translation frame.
         :param open_closed: open/closed mode string.
         :return: ProteinSequence carrying the translated sequence and its DNA
-            coordinates, or None for the non coding mode.
+            coordinates, or None when the special cDNA mode finds no stop
+            codon. The non coding mode returns an empty translation.
         """
         protein = ""
         start = frame - 1
