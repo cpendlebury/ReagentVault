@@ -508,3 +508,47 @@ class SequenceService:
                     longest = prot_entry
 
         return longest
+
+    @staticmethod
+    def find_vector_ors(sequence: str, frame: int) -> list:
+        """Return ORFs in one frame, following the legacy findVectorORFs rules.
+
+        An ORF is a translation unit that begins at the first ATG in a protein
+        chunk longer than 100 characters, includes the stop codon, and is itself
+        longer than 100 characters.
+
+        :param sequence: DNA sequence.
+        :param frame: one based frame to scan.
+        :return: list of ProteinSequence for qualifying ORFs, empty when none
+            qualify. Each entry carries the ORF sequence, the frame, the DNA
+            start and end coordinates, and the peptide mass.
+        """
+        protein = ""
+        start = frame - 1
+        seq = (sequence or "").upper()
+        seq_len = len(seq)
+        results = []
+
+        while start < seq_len:
+            codon = seq[start : start + 3]
+            if codon in _TRIPHLET_TABLE:
+                protein += _TRIPHLET_TABLE[codon]
+                start += 3
+            else:
+                start += 3
+
+        chunks = protein.split("*")
+        for chunk in chunks:
+            if len(chunk) > 100:
+                met_start = chunk.find("M")
+                if met_start >= 0:
+                    orf = chunk[met_start:] + "*"
+                    if len(orf) > 100:
+                        sub_start = protein.find(orf)
+                        sub_end = sub_start + len(orf)
+                        seq_start = sub_start * 3 + frame
+                        seq_end = seq_start + len(orf) * 3 - 1
+                        peptide_mass = SequenceService.calculate_peptide_mass(orf)
+                        results.append(ProteinSequence(orf, frame, seq_start, seq_end, peptide_mass))
+
+        return results

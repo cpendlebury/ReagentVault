@@ -24,7 +24,7 @@ conventions and limitations below were established by a validity review
 | Translation, longest ORF across frames | Ported | Single regression case |
 | Peptide mass | Ported; rejects non-amino-acid characters | Biopython, agreement within 0.0005 kDa |
 | RNA molecular weight | Not ported | — |
-| ORF scanning (`findVectorORFs`) | Not ported | — |
+| ORF scanning (`findVectorORFs`) | Ported | Two regression tests. |
 | Restriction analysis | Not ported | — |
 | Sequence features and annotations | Not ported | — |
 | Vector construction, primer mapping, export | Not ported | — |
@@ -183,7 +183,9 @@ lab. The convention choice is documented above so that a lab can decide.
 
 From the checklist in the formal plan, section 13:
 
-- ORF scanning (`findVectorORFs`, legacy lines 278–350).
+- ORF scanning (`findVectorORFs`, legacy lines 278–350), now ported in
+  `SequenceService.find_vector_ors` with two regression tests, and the
+  remaining gap noted below.
 - Parity testing against legacy output for a worked example.
 - Confirmation of the legacy Tm formula against the User Guide.
 - RNA molecular weight (`calculateMW_RNA`).

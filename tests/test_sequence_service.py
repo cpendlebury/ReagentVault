@@ -180,3 +180,27 @@ def test_peptide_mass_stops_at_stop_symbol():
 def test_peptide_mass_with_unknown_residue_is_zero():
     """A sequence containing X returns zero, as in the legacy code."""
     assert SequenceService.calculate_peptide_mass("MXT") == 0.0
+
+
+# ---------------------------------------------------------------------
+# ORF scanning (legacy findVectorORFs)
+# ---------------------------------------------------------------------
+
+
+def test_find_vector_ors_returns_single_long_orf():
+    """findVectorORFs returns one ORF for a sequence with a long ATG start."""
+    sequence = "ATG" + "GCT" * 119 + "TAA"
+    results = SequenceService.find_vector_ors(sequence, 1)
+    assert len(results) == 1
+    result = results[0]
+    assert result.get_sequence() == "M" + "A" * 119 + "*"
+    assert result.get_seq_start() == 1
+    assert result.get_seq_end() == 363
+    assert result.frame == 1
+
+
+def test_find_vector_ors_returns_no_orf_for_short_peptide():
+    """findVectorORFs skips ORFs that are not longer than the legacy threshold."""
+    sequence = "ATG" + "GCT" * 20 + "TAA"
+    results = SequenceService.find_vector_ors(sequence, 1)
+    assert results == []
