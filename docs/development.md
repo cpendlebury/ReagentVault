@@ -1,0 +1,120 @@
+# ReagentVault development guide
+
+## Repository layout
+
+```
+app/            application code (see docs/architecture.md)
+tests/          pytest suite
+docs/           this documentation
+requirements.txt
+LICENSE         GNU GPLv3
+README.md
+```
+
+## Running the tests
+
+```bash
+python3 -m pytest -q
+```
+
+The suite has 49 tests at the time of writing. The test files are:
+
+| File | Covers |
+|---|---|
+| `test_health.py` | Health endpoint. |
+| `test_auth.py` | Login, logout, current user, and the authentication guard. |
+| `test_reagents_api.py` | Reagent types, reagents, nested and standalone chemical records. |
+| `test_locations_api.py` | Containers, wells, preps. |
+| `test_sequence_service.py` | Sequence calculations, regression and Biopython cross-checks. |
+
+The API tests authenticate through the login endpoint, which means the
+authentication path runs in the tests. They do not run with CSRF enabled. The
+testing configuration disables it, so the tests cannot detect defect S1 in
+`docs/security.md`. A CSRF-enabled test is needed when that defect is fixed.
+
+## Test conventions
+
+- Each API test module creates an in-memory database through the `app`
+  fixture and drops it afterwards.
+- The `client` fixture creates a user and logs in. Each module uses a
+  different email address.
+- Sequence tests are pure and need no fixtures.
+- Random sequence tests use a fixed seed, so failures are reproducible.
+
+## Adding a feature
+
+1. Write or update the model in `app/models/` and export it in
+   `app/models/__init__.py`.
+2. Add the business rule to a service in `app/services/`. Validate input there
+   and raise `ValueError` for invalid input.
+3. Add the route in `app/api/`, and import the module in
+   `app/api/__init__.py`. Map `ValueError` to `400` and absent records to `404`.
+4. Add tests covering success, validation, and absence.
+5. Update `docs/api.md` or `docs/science.md` in the same change.
+
+## Comment policy
+
+The project uses a verbose comment policy, adopted from the Barrier Android
+Client plan. Summary of the rules:
+
+1. Every hand-written source file starts with a file-level comment stating its
+   role, the direction of control, and its known gaps.
+2. Public classes and functions have docstrings with units, direction, and
+   failure modes. Docstrings do not restate the signature.
+3. Comments state invariants, protocol facts, and platform limits, not syntax.
+4. Known defects stay commented at the defect until they are fixed.
+5. Behaviour changes and comment changes land in the same commit. A stale
+   comment is a bug.
+6. Comments are complete English sentences. A `TODO` names what it is blocked
+   by.
+7. Comments must not hide missing behaviour.
+
+Two places where the code does not yet meet the policy:
+
+- `app/services/sequence_service.py` has `_TRIPHLET_TABLE`, a misspelling of
+  "triplet" carried from the first draft. It is used consistently, so it is
+  harmless, but it should be renamed in a single change.
+- The route modules have a few short docstrings without failure modes.
+
+## Git workflow
+
+- Default branch: `master`.
+- Remote: `origin` at `https://github.com/cpendlebury/ReagentVault.git`.
+- Commit messages describe the change in the imperative mood, with a body
+  listing the notable points.
+- Do not commit `PROMPT.md`. It is a session briefing and is not project
+  content. It is untracked locally and is not on GitHub.
+- Do not force-push `master` without agreement.
+
+### History notes
+
+The history contains two forced updates to `master`, both made during this
+work:
+
+- `76a3c3d` was replaced by `c7fe416`. The earlier commit had accidentally
+  included `PROMPT.md`. It was amended and force-pushed without asking.
+- `d5b6875` was replaced by `4ab0407`. That commit had also accidentally
+  included `PROMPT.md`. It was amended and force-pushed without asking.
+
+No work was lost in either case. The rewritten commits contain the intended
+files. Future history changes need explicit agreement first.
+
+## Secrets
+
+Secrets never enter git. See `docs/configuration.md` and the secrets section of
+`docs/security.md`. Before each commit, check that `git status` does not show
+environment files, database files, or instance folders.
+
+## Licensing
+
+The project is licensed under the GNU General Public License v3.0. The text is
+in `LICENSE`, with the copyright line `Copyright (C) 2026 Christopher Pendlebury`.
+Source files carry no per-file licence header yet. The legacy OpenFreezer code
+is also GPLv3.
+
+## Planning documents
+
+The formal plan and session notes live outside the repository, in
+`/home/chris/.opencode/plan/`. They are referenced by name only and are not
+required to build or run the project. The checklist of scientific ports is
+section 13 of `openfreezer-revival.md`.

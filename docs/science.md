@@ -1,0 +1,201 @@
+# ReagentVault sequence science
+
+This document describes the sequence calculations in `app/services/sequence_service.py`:
+what each one computes, which convention it uses, how it is verified, and what
+is still missing. It is the reference for anyone who needs to know whether a
+number from ReagentVault can be trusted.
+
+The calculations are ported from OpenFreezer's `sequence_handler.py`. The
+conventions and limitations below were established by a validity review
+(see the change log at the end).
+
+## Status
+
+| Calculation | Status | Verified against |
+|---|---|---|
+| Nucleotide squeeze | Ported | Unit tests |
+| GC content | Ported; rejects ambiguous bases | Hand-checked values |
+| Molecular weight (DNA, linear single stranded) | Ported; 5′-OH convention | Biopython, with the known HPO₃ offset pinned in tests |
+| Melting temperature, legacy | Ported; approximation | Wallace rule matches Biopython; long formula regression-pinned only |
+| Melting temperature, nearest-neighbour | Added (not in legacy) | Biopython `Tm_NN` under identical conditions |
+| Reverse complement | Ported via Biopython | Unit tests |
+| Codon table | Ported | Checked against the standard genetic code (all 64 codons) |
+| Translation, one frame | Ported; several modes | Frame-one output matches Biopython on random sequences |
+| Translation, longest ORF across frames | Ported | Single regression case |
+| Peptide mass | Ported; rejects non-amino-acid characters | Biopython, agreement within 0.0005 kDa |
+| RNA molecular weight | Not ported | — |
+| ORF scanning (`findVectorORFs`) | Not ported | — |
+| Restriction analysis | Not ported | — |
+| Sequence features and annotations | Not ported | — |
+| Vector construction, primer mapping, export | Not ported | — |
+
+No parity test has yet compared ReagentVault output with legacy OpenFreezer
+output for the same input. That is the next verification step, and it needs a
+worked example from the legacy system.
+
+## Conventions
+
+Every convention is a contract. Changing one changes results, so each change
+must update this document and the tests.
+
+### Molecular weight
+
+For a linear single stranded DNA oligonucleotide with a 5′ hydroxyl and a 3′
+hydroxyl:
+
+```
+MW = Σ (count(base) × residue mass(base)) − 61.964
+```
+
+Residue masses in Daltons: A 313.209, G 329.208, C 289.184, T 304.196.
+
+Biopython's `molecular_weight(seq, 'DNA')` assumes a 5′ phosphate, which adds
+one HPO₃ (79.97 Da). For the same sequence, ReagentVault's value is lower by that
+amount. The test suite pins this difference. Choose the convention that matches
+how the oligo was synthesized.
+
+Returns `-1` for an empty sequence.
+
+### Melting temperature, legacy
+
+Two formulas, selected by length:
+
+- Fewer than 14 bases (Wallace rule): `Tm = 2 × (A + T) + 4 × (G + C)`
+- 14 bases or more: `Tm = 64.9 + 41.0 × (G + C − 16.4) / N`, where N is the length
+
+The second formula is a Marmur-style approximation for 50 mM sodium. It has no
+correction for oligo concentration, primer concentration, or divalent cations.
+It is inaccurate for GC-rich or long oligos. For a 24-mer with the sequence
+GGCGCG repeated, it gives 77.9 °C where the nearest-neighbour model gives 84.8 °C.
+
+The legacy formula is kept for parity with OpenFreezer. For primer selection,
+use `calculate_tm_nn`.
+
+Returns `-1` for an empty sequence.
+
+### Melting temperature, nearest-neighbour
+
+`calculate_tm_nn` uses Biopython's `MeltingTemp.Tm_NN` with:
+
+- 50 mM sodium,
+- 250 nM oligo concentration,
+- no second strand (`dnac2 = 0`), appropriate for a primer in excess over a
+  non-self-complementary target.
+
+It refuses sequences shorter than 8 bases. Biopython returns meaningless values
+below that length; for example, `ATGC` gives −41 °C.
+
+### GC content
+
+```
+GC% = 100 × (G + C) / N
+```
+
+Rounded to two decimals. Returns `0` for an empty sequence.
+
+### Reverse complement
+
+Computed by Biopython's `Seq.reverse_complement()`, then lower-cased to match
+the legacy output. Biopython handles N and IUPAC codes; this function does not
+reject them.
+
+### Translation
+
+The codon table is the standard genetic code (NCBI table 1). Frames are one
+based. A frame starts at offset `frame − 1` in the DNA.
+
+Modes, selected by the legacy open/closed value (case-insensitive):
+
+| Mode | Behaviour |
+|---|---|
+| `open with atg` | Translation starts at the first ATG and runs to the end. A stop codon before the first ATG is ignored. A stop codon after it discards the translation. |
+| `open no atg` / `open, no atg` | Translation runs from the start of the frame to the end. Any stop codon discards the translation. |
+| `closed with atg` | Starts at the first ATG and ends at the first stop codon, which is included. |
+| `closed no atg` / `closed, no atg` | Starts at the first base of the frame and ends at the first stop codon, which is included. |
+| `special cdna with utrs` | Translates the whole frame and picks the longest ATG-initiated open reading frame between stop codons. Returns `None` if the frame has no stop codon. |
+| `non-coding` / `none` | Returns an empty translation. |
+
+An unrecognized mode returns an empty translation with coordinates −1.
+
+Coordinates are one based and inclusive on the DNA strand. A `ProteinSequence`
+with `seq_start` or `seq_end` of −1 did not resolve a start or end.
+
+Codons that contain N or any other character outside A, C, G, and T are
+skipped silently. This matches the legacy code. It can hide a frame problem;
+a future version should report skipped codons.
+
+`translate_all` runs frames 1 to 3 in the chosen mode and returns the longest
+protein. Ties keep the earlier frame.
+
+### Peptide mass
+
+```
+mass (kDa) = (Σ residue mass + 18.0) / 1000
+```
+
+Residue masses are the legacy average values, which are free amino acid masses
+minus one water. Adding one water gives the chain mass. The chain ends at the
+first `*`.
+
+- `B` counts as D and `Z` counts as E, following the NCBI convention used by
+  the legacy code.
+- A sequence containing `X` returns `0.0`. This is the legacy behaviour and is
+  preserved for parity.
+- Any other character raises `ValueError`. The legacy code printed an error
+  and returned `0.0`.
+
+## Validation rules
+
+| Input | Behaviour |
+|---|---|
+| Whitespace (spaces, tabs, line breaks) | Removed before calculation. Pasted sequences are accepted. |
+| N or any IUPAC ambiguity code in mass, GC, or Tm | `ValueError`. The legacy code counted N in the length but not in the numerators, producing silently wrong values; this is not carried over. |
+| Lower case | Accepted; converted to upper case. |
+| Empty sequence | Mass and Tm return `-1`; GC returns `0`. |
+| Non-amino-acid character in peptide mass | `ValueError`. |
+
+## Known limitations
+
+- Legacy Tm is not salt-corrected. Use `calculate_tm_nn` for primers.
+- Molecular weight is for linear single stranded DNA only. Double stranded,
+  circular, modified, and RNA molecules are not handled.
+- Translation skips N-containing codons silently.
+- Nothing in the API exposes these calculations yet. They are callable only
+  from Python.
+- No sequences are stored. The legacy `Sequences_tbl` has no ReagentVault
+  equivalent yet.
+
+## Verification
+
+Tests are in `tests/test_sequence_service.py`. They have two kinds:
+
+- **Regression tests** pin the values produced by the legacy formulas. They
+  catch changes to the arithmetic but do not show that the formulas are right.
+- **Cross-check tests** compare with Biopython, an independent implementation.
+  They include the standard codon table, frame-one translation of random
+  sequences, peptide mass, the Wallace rule, nearest-neighbour Tm, and the HPO₃
+  offset.
+
+A cross-check does not prove that a convention is the right one for a given
+lab. The convention choice is documented above so that a lab can decide.
+
+## Remaining scientific work
+
+From the checklist in the formal plan, section 13:
+
+- ORF scanning (`findVectorORFs`, legacy lines 278–350).
+- Parity testing against legacy output for a worked example.
+- Confirmation of the legacy Tm formula against the User Guide.
+- RNA molecular weight (`calculateMW_RNA`).
+- Restriction analysis, using Biopython's `Bio.Restriction`.
+- Sequence features, vector construction, oligo mapping, and GenBank and FASTA
+  export.
+- Typed reagents with type-specific properties.
+
+## Change log
+
+- **Validity review, after commit `de7f24f`.** Documented the molecular weight
+  convention and the legacy Tm limits. Added the nearest-neighbour Tm. Made
+  ambiguous bases an error in mass, GC, and Tm. Made peptide mass reject
+  non-amino-acid characters. Added Biopython cross-checks. Corrected the status
+  of translation from "done" to "partial".

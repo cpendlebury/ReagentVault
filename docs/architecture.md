@@ -1,0 +1,120 @@
+# ReagentVault architecture
+
+ReagentVault is a Flask application backed by SQLite. It exposes a JSON API
+under `/api`. This document describes how the code is organized and how the
+layers depend on each other. It describes the code as it is now, not the
+planned end state.
+
+## Layers
+
+```
+HTTP request
+    |
+app/__init__.py      application factory: config, DB, CSRF, auth guard, error handlers
+    |
+app/api/*.py         blueprint routes: parse JSON, call services, build responses
+    |
+app/services/*.py    domain rules: validation, orchestration, sequence calculations
+    |
+app/models/*.py      SQLAlchemy ORM models (persistence)
+    |
+app/db.py            shared SQLAlchemy handle
+```
+
+Dependencies point downward only. Routes call services. Services call models
+and the database session. The sequence service is the exception: it is pure
+computation with no database access.
+
+## Directory layout
+
+| Path | Role |
+|---|---|
+| `app/__init__.py` | Application factory `create_app`; installs CSRF, the authentication guard, JSON 401/404 handlers, and the `init-db` CLI command. |
+| `app/config.py` | `Configuration` (production base) and `TestingConfig` (in-memory SQLite, CSRF disabled). |
+| `app/db.py` | The shared `SQLAlchemy()` instance. Models import `db` from here. |
+| `app/api/` | Blueprint `api` at `/api`, with one module per resource group. |
+| `app/models/` | ORM models: `ReagentType`, `Reagent`, `Chemical`, `Container`, `Well`, `Prep`, `User`. |
+| `app/services/` | `ReagentService`, `LocationService`, `UserService`, `SequenceService`, and the `ProteinSequence` value object. |
+| `tests/` | pytest suite: `test_health.py`, `test_auth.py`, `test_reagents_api.py`, `test_locations_api.py`, `test_sequence_service.py`. |
+
+## Application factory
+
+`create_app(config_object)` builds the Flask application. It:
+
+1. loads the configuration class;
+2. binds the SQLAlchemy handle;
+3. registers the `api` blueprint;
+4. enables Flask-WTF `CSRFProtect`;
+5. installs a `before_request` hook that requires a session user for every
+   `/api/` path except `/api/health` and `/api/auth/*`;
+6. registers JSON handlers for 401 and 404;
+7. registers the `init-db` CLI command.
+
+## Blueprint registration
+
+`app/api/__init__.py` defines the blueprint and imports each route module for
+its side effect of registering routes. A new route module must be added to
+the import line there, or its routes will not be registered. This was the
+cause of an early bug: importing the package without the route module
+produced an app with no routes.
+
+## Services
+
+Each service is a plain Python class that uses the shared `db.session`.
+Services raise `ValueError` for invalid input and return `None` or `False`
+for absent records. The API layer maps these to HTTP status codes. Services
+do not build HTTP responses.
+
+| Service | Responsibilities |
+|---|---|
+| `ReagentService` | Reagent types, reagents, chemical safety records. |
+| `LocationService` | Containers, wells, preps. |
+| `UserService` | User creation, lookup, credential check. |
+| `SequenceService` | DNA and protein calculations. No database state. |
+
+## Models
+
+All models use integer primary keys and store timestamps in UTC. Relationships
+are declared on both sides with `back_populates`.
+
+| Model | Table | Key relationships |
+|---|---|---|
+| `ReagentType` | `reagent_type` | has many `Reagent` |
+| `Reagent` | `reagent` | optional `ReagentType`; has many `Chemical` (deleted with the reagent) and `Prep` |
+| `Chemical` | `chemical` | belongs to `Reagent` |
+| `Container` | `container` | has many `Well` (deleted with the container) |
+| `Well` | `well` | belongs to `Container`; has many `Prep` |
+| `Prep` | `prep` | optional `Reagent` and `Well` |
+| `User` | `user` | none |
+
+General reagent and container properties are stored in a JSON column named
+`properties_json`. The API exposes it as `properties`. There is no
+type-specific schema yet; see `docs/science.md` for the planned typed reagents.
+
+## Security layers
+
+| Concern | Where |
+|---|---|
+| Authentication | `before_request` hook, session cookie set by `/api/auth/login` |
+| Password storage | `UserService` with Werkzeug `generate_password_hash` |
+| CSRF | Flask-WTF `CSRFProtect` in `create_app`; disabled in `TestingConfig` |
+| SQL injection | No raw SQL. All queries go through the SQLAlchemy ORM. |
+
+See `docs/security.md` for the status of each item, including a defect that
+currently blocks all POST requests.
+
+## Legacy mapping
+
+The reagent, location, and sequence logic is ported from OpenFreezer's Python
+2 modules in `cgi/`. The mapping is:
+
+| ReagentVault | OpenFreezer source |
+|---|---|
+| `SequenceService.calculate_gc`, `calculate_mw`, `calculate_tm`, `reverse_complement` | `sequence_handler.py` (`DNAHandler`) |
+| `SequenceService.translate`, `translate_all`, `calculate_peptide_mass` | `sequence_handler.py` (`ProteinHandler`) |
+| `LocationService` well labelling, container geometry | `well.py`, `container.py` |
+| `ReagentType`, `Reagent` | `reagent.py`, `reagent_handler.py` (generic parts only) |
+| `Chemical` | chemical fields in `reagent_handler.py` |
+
+Parts of OpenFreezer that are not yet ported are listed in
+`docs/science.md` and in the checklist in the formal plan.

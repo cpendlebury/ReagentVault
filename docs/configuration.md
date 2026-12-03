@@ -1,0 +1,109 @@
+# ReagentVault configuration, running, and deployment
+
+## Requirements
+
+- Python 3.13 (the code is developed and tested on 3.13.5).
+- The packages in `requirements.txt`: Flask 3.1, Flask-SQLAlchemy 3.1,
+  SQLAlchemy 2.0, Flask-WTF 1.2, Biopython 1.88, and pytest.
+
+## Setup
+
+```bash
+cd ReagentVault
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+```
+
+`.venv/` is gitignored.
+
+## Configuration
+
+Configuration classes are in `app/config.py`. Values come from environment
+variables where noted. Nothing secret is stored in the repository.
+
+| Setting | Environment variable | Default | Notes |
+|---|---|---|---|
+| `SECRET_KEY` | `REAGENTVAULT_SECRET_KEY` | `dev-only-insecure-key-change-me` | Signs session cookies and CSRF tokens. The default is for development only; see security defect S3. Set a long random value for any real use. |
+| `SQLALCHEMY_DATABASE_URI` | `REAGENTVAULT_DATABASE_URL` | `sqlite:///reagentvault.db` | A relative SQLite path resolves to the Flask instance folder, which is `instance/` at the repository root. |
+| `SQLALCHEMY_TRACK_MODIFICATIONS` | none | `False` | Change tracking is off. |
+| `WTF_CSRF_ENABLED` | none | `True` | Enables CSRF protection. Disabled in `TestingConfig`. |
+
+`TestingConfig` uses an in-memory SQLite database and disables CSRF. The test
+suite uses it.
+
+Generate a session key with:
+
+```bash
+python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Keep the output out of version control. Pass it through the environment, for
+example in a systemd unit or a `.env` file that is never committed.
+
+## Creating the database
+
+```bash
+flask --app app init-db
+```
+
+This runs `db.create_all()` against the configured database. It creates
+tables that do not exist and does not alter existing ones. There is no
+migration tool yet, so a schema change requires deleting the database file and
+running `init-db` again, which loses data.
+
+## Running the development server
+
+```bash
+flask --app app run --port 5001
+```
+
+This uses Werkzeug's development server, which is not suitable for production.
+The server reads the configuration described above. Debug mode is off by
+default.
+
+Check that it runs:
+
+```bash
+curl -i http://127.0.0.1:5001/api/health
+```
+
+Expect `200` with `{"status":"ok"}`.
+
+## Creating a user
+
+No command creates a user. Users can be created only in code, as the test
+suite does through `UserService.create_user`. This is defect S2 in
+`docs/security.md`. Until it is fixed, the API cannot be used with a session
+from a real client.
+
+## Running the tests
+
+```bash
+python3 -m pytest -q
+```
+
+The suite uses an in-memory database and needs no configuration. At the time
+of writing it contains 49 tests and all pass. The tests do not exercise CSRF,
+which is disabled in `TestingConfig`. See `docs/development.md`.
+
+## Deployment
+
+Deployment is not implemented. The following are planned and are not present in
+the repository:
+
+- A Dockerfile and a compose file, planned as workstream 6 in the formal plan.
+- A WSGI server such as Gunicorn in front of the application.
+- A reverse proxy providing HTTPS and HSTS.
+- Persistent storage for the SQLite file, with backups.
+
+Do not expose the development server to a network. Do not run with the default
+session key.
+
+## Known configuration issues
+
+- `.gitignore` lists `app/instance/`, but the Flask instance folder is
+  `instance/` at the repository root. The `*.db` rule still excludes the
+  database file, so no data is at risk, but the `app/instance/` entry is stale.
+- Changing `SQLALCHEMY_DATABASE_URI` after `init-db` does not migrate data.
+- Session cookie flags are not configured. See S4 in `docs/security.md`.
