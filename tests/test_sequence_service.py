@@ -307,6 +307,42 @@ def test_protein_and_rna_feature_types_are_defined():
 
 
 # ---------------------------------------------------------------------
+# Vector frames and construction
+# ---------------------------------------------------------------------
+
+
+def test_find_vector_frames_returns_forward_orf():
+    """findAllFrames returns the forward oriented ORF of a vector."""
+    sequence = "ATG" + "GCT" * 119 + "TAA"
+    frames = SequenceService.find_vector_frames(sequence)
+    assert len(frames) == 1
+    frame = frames[0]
+    assert frame.get_orientation() == "forward"
+    assert frame.get_frame() == 1
+    assert frame.get_sequence() == "M" + "A" * 119 + "*"
+    assert frame.get_seq_start() == 1
+    assert frame.get_seq_end() == 363
+
+
+def test_find_vector_frames_returns_reverse_orf_with_legacy_coordinates():
+    """Reverse oriented frames use the legacy start and stop coordinate swap."""
+    sequence = SequenceService.reverse_complement("ATG" + "GCT" * 119 + "TAA")
+    frames = SequenceService.find_vector_frames(sequence)
+    assert len(frames) == 1
+    frame = frames[0]
+    assert frame.get_orientation() == "reverse"
+    assert frame.get_frame() == 1
+    assert frame.get_sequence() == "M" + "A" * 119 + "*"
+    assert frame.get_seq_start() == 363
+    assert frame.get_seq_end() == 1
+
+
+def test_find_vector_frames_returns_no_frames_for_short_sequence():
+    """findAllFrames returns no frames when no ORF reaches the legacy threshold."""
+    assert SequenceService.find_vector_frames("ATGAAATAA") == []
+
+
+# ---------------------------------------------------------------------
 # Restriction analysis (legacy restriction analysis)
 # ---------------------------------------------------------------------
 

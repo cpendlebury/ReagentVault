@@ -27,7 +27,7 @@ conventions and limitations below were established by a validity review
 | ORF scanning (`findVectorORFs`) | Ported | Two regression tests. |
 | Restriction analysis | Ported; linear and circular maps | Biopython `Bio.Restriction`; regression and cross-check tests. |
 | Sequence features and annotations | Ported (model and feature types); storage and scoping pending | Unit tests. |
-| Vector construction, primer mapping, export | Not ported | — |
+| Vector construction, primer mapping, export | Partial; vector reading frames ported | Unit tests. |
 
 No parity test has yet compared ReagentVault output with legacy OpenFreezer
 output for the same input. That is the next verification step, and it needs a
@@ -243,6 +243,11 @@ From the checklist in the formal plan, section 13:
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **Vector reading frame calculation port.** `SequenceService.find_vector_frames`
+  returns the open reading frames of a vector in forward and reverse
+  orientation, applying the legacy start and stop coordinate swap for reverse
+  frames.
 
 - **Sequence feature model port.** `SequenceFeature` now models type, name,
   start, end, direction, size, and descriptor, and protein translations carry

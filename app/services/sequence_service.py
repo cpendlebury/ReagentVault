@@ -3,7 +3,8 @@
 # Role: computes the sequence properties that OpenFreezer calculated over DNA
 # reagents and vectors: nucleotide validation, GC content, molecular weight,
 # melting temperature (legacy approximation and nearest-neighbour), reverse
-# complement, translation, and peptide mass.
+# complement, translation, peptide mass, sequence features, restriction
+# analysis, and vector reading frames.
 #
 # Direction of control: the service exposes pure functions over sequence
 # strings; no database state is consulted and no HTTP route calls it yet.
@@ -37,7 +38,8 @@
 # RNA calculations and degenerate codon handling are pending. Restriction
 # analysis is not exposed through the API yet. Sequence features are modeled
 # and carried on ProteinSequence; storing them against reagents and scoping
-# them to vector or insert types is pending.
+# them to vector or insert types is pending. Vector frame enumeration is
+# ported; vector sequence assembly and primer mapping are pending.
 
 from Bio.Seq import Seq
 from Bio.SeqUtils import MeltingTemp
@@ -55,6 +57,7 @@ class ProteinSequence:
         end: int = 0,
         peptide_mass: float = 0.0,
         features: "list[SequenceFeature] | None" = None,
+        orientation: str = "forward",
     ) -> None:
         """Create a protein sequence record.
 
@@ -67,6 +70,8 @@ class ProteinSequence:
         :param peptide_mass: protein molecular weight in kilodaltons.
         :param features: sequence features attached to this translation, as
             from the legacy protein feature defaults when None.
+        :param orientation: reading orientation of the sequence, "forward" or
+            "reverse"; defaults to "forward" as in the legacy constructor.
         """
         self.sequence = sequence
         self.frame = frame
@@ -78,6 +83,7 @@ class ProteinSequence:
             # features: cleavage site, miscellaneous, and tag.
             features = [SequenceFeature(name) for name in PROTEIN_FEATURE_TYPES]
         self.features = list(features)
+        self.orientation = orientation
 
     def get_sequence(self) -> str:
         """Return the translated protein sequence.
@@ -106,6 +112,34 @@ class ProteinSequence:
         :return: protein molecular weight in kilodaltons.
         """
         return self.peptide_mass
+
+    def get_frame(self) -> int:
+        """Return the one based translation frame of this protein sequence.
+
+        :return: one based translation frame.
+        """
+        return self.frame
+
+    def set_frame(self, frame: int) -> None:
+        """Set the one based translation frame of this protein sequence.
+
+        :param frame: one based translation frame to assign.
+        """
+        self.frame = frame
+
+    def get_orientation(self) -> str:
+        """Return the reading orientation of this protein sequence.
+
+        :return: "forward" or "reverse".
+        """
+        return self.orientation
+
+    def set_orientation(self, orientation: str) -> None:
+        """Set the reading orientation of this protein sequence.
+
+        :param orientation: "forward" or "reverse" to assign.
+        """
+        self.orientation = orientation
 
     def to_dict(self) -> dict:
         """Serialize this protein sequence to a JSON compatible dictionary.
@@ -775,6 +809,56 @@ class SequenceService:
                         seq_end = seq_start + len(orf) * 3 - 1
                         peptide_mass = SequenceService.calculate_peptide_mass(orf)
                         results.append(ProteinSequence(orf, frame, seq_start, seq_end, peptide_mass))
+
+        return results
+
+    @staticmethod
+    def find_vector_frames(sequence: str) -> list:
+        """Return the open reading frames of a vector in both orientations.
+
+        The forward orientation runs translation frames one to three over the
+        sequence and the reverse orientation runs the same frames over the
+        reverse complement, as the legacy getAllFrames routine did. Reverse
+        oriented frames carry the orientation "reverse" and the legacy start
+        and stop coordinate swap, which maps the reverse complement coordinates
+        back onto the original sequence coordinates.
+
+        :param sequence: DNA sequence of the vector.
+        :return: list of ProteinSequence for qualifying ORFs, empty when the
+            sequence holds no ORF of at least the legacy threshold.
+        """
+        results = []
+
+        for frame in (1, 2, 3):
+            for orf in SequenceService.find_vector_ors(sequence, frame):
+                results.append(
+                    ProteinSequence(
+                        orf.get_sequence(),
+                        frame,
+                        orf.get_seq_start(),
+                        orf.get_seq_end(),
+                        orf.get_peptide_mass(),
+                        features=orf.features,
+                        orientation="forward",
+                    )
+                )
+
+        reverse_complement = SequenceService.reverse_complement(sequence)
+        for frame in (1, 2, 3):
+            for orf in SequenceService.find_vector_ors(reverse_complement, frame):
+                rev_start = len(reverse_complement) - orf.get_seq_end() + 1
+                rev_end = rev_start + len(orf.get_sequence()) * 3 - 1
+                results.append(
+                    ProteinSequence(
+                        orf.get_sequence(),
+                        frame,
+                        rev_end,
+                        rev_start,
+                        orf.get_peptide_mass(),
+                        features=orf.features,
+                        orientation="reverse",
+                    )
+                )
 
         return results
 

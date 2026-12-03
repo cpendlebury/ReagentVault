@@ -70,7 +70,7 @@ do not build HTTP responses.
 | `ReagentService` | Reagent types, reagents, chemical safety records. |
 | `LocationService` | Containers, wells, preps. |
 | `UserService` | User creation, lookup, credential check. |
-| `SequenceService` | DNA and protein calculations, the sequence feature model, and restriction analysis. No database state. |
+| `SequenceService` | DNA and protein calculations, the sequence feature model, restriction analysis, and vector frame calculation. No database state. |
 
 ## Models
 
