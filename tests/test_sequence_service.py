@@ -1,5 +1,7 @@
 """Tests for the ReagentVault sequence service."""
 
+import pytest
+
 from app.services.sequence_service import SequenceService
 
 
@@ -34,3 +36,20 @@ def test_squeeze_filters_to_nucleotides():
     """Only nucleotide characters survive squeezing."""
     assert SequenceService.squeeze("ATGC N") == "ATGCN"
     assert SequenceService.squeeze("atgn") == "atgn"
+
+
+def test_calculate_peptide_mass():
+    """The peptide mass is the residue mass sum plus water, in kilodaltons."""
+    assert SequenceService.calculate_peptide_mass("MKT*") == pytest.approx(0.37847)
+    assert SequenceService.calculate_peptide_mass("") == 0.0
+    assert SequenceService.calculate_peptide_mass("MXT") == 0.0
+
+
+def test_translate_all_returns_longest_orf():
+    """The longest ORF across frames wins for a closed translation."""
+    result = SequenceService.translate_all("ATGAAATAA", "closed with atg")
+    assert result is not None
+    assert result.get_sequence() == "MK*"
+    assert result.get_seq_start() == 1
+    assert result.get_seq_end() == 9
+    assert result.frame == 1
