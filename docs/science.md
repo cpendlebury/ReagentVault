@@ -294,6 +294,22 @@ From the checklist in the formal plan, section 13:
 
 ## Change log
 
+- **Non-recombinant vector construction, non-degenerate sites.**
+  `construct_non_recombinant_vector` ports the legacy
+  `constructNonRecombSequence` for non-degenerate, non-hybrid cloning sites.
+  The parent vector is cut at its first 5' site and last 3' site, the insert at
+  its first 5' site and last 3' site, and the insert region replaces the parent
+  region between the cuts. Identical enzymes search linearly and distinct enzymes
+  search circularly, as the legacy code did. The reverse insert option is
+  ported. Three legacy behaviours are not carried over. A parent without a 3'
+  site returned an empty string, and now raises `VectorConstructionError`. A 3'
+  cut at the first base also returned an empty string, and is now valid. The
+  legacy `hybrid` method is defined twice in `DNAHandler`, and the second
+  definition, which takes linker arguments, replaces the first. The call with
+  four arguments therefore fails, so hybrid cloning sites cannot be assembled
+  in the legacy code. Hybrid sites are not yet ported here, and degenerate
+  sites raise `NotImplementedError`.
+
 - **Optional cut cap for the full restriction analysis.**
   `find_restriction_analysis_text` takes `max_cuts`, default `None`. When it is
   given, the listing keeps the enzymes that cut at least once and at most

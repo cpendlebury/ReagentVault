@@ -19,6 +19,7 @@ from app.services.sequence_service import (
     DNA_FEATURE_TYPES,
     _LOXP_SEQUENCE as _LOXP,
     _TRIPHLET_TABLE as _CODON_TABLE,
+    VectorConstructionError,
     _feature_overlap_label,
     PROTEIN_FEATURE_TYPES,
     RNA_FEATURE_TYPES,
@@ -1120,3 +1121,87 @@ def test_find_restriction_analysis_text_rejects_max_cuts_below_one():
     """A cap below one is refused rather than returning an empty listing."""
     with pytest.raises(ValueError):
         SequenceService.find_restriction_analysis_text("V1", _ANALYSIS_SEQUENCE, max_cuts=0)
+
+
+# ---------------------------------------------------------------------
+# Non-recombinant vector construction
+# ---------------------------------------------------------------------
+
+_NONRECOMB_PARENT = "AAAAGAATTCCCCCCGGATCCAAAA"
+_NONRECOMB_INSERT = "CCGAATTCAAAAAAGGATCCCC"
+
+
+def test_construct_non_recombinant_vector_replaces_region_between_distinct_sites():
+    """The parent between its EcoRI and BamHI sites is replaced by the insert between the same sites."""
+    result = SequenceService.construct_non_recombinant_vector(_NONRECOMB_PARENT, _NONRECOMB_INSERT, "EcoRI", "BamHI")
+    assert result == "AAAAGAATTCAAAAAAGGATCCAAAA"
+
+
+def test_construct_non_recombinant_vector_uses_first_and_last_sites_for_identical_enzymes():
+    """With one enzyme at both ends, the parent is cut at its first and last sites and the insert between its first and last."""
+    parent = "AAAAGAATTCCCCCGAATTCAAAA"
+    insert = "CCGAATTCAAAAGAATTCCC"
+    result = SequenceService.construct_non_recombinant_vector(parent, insert, "EcoRI", "EcoRI")
+    assert result == "AAAAGAATTCAAAAGAATTCAAAA"
+
+
+def test_construct_non_recombinant_vector_reverse_insert_gives_the_same_sequence():
+    """Reverse complementing the insert and asking for reversal gives the same vector, ignoring case."""
+    reversed_insert = SequenceService.reverse_complement(_NONRECOMB_INSERT)
+    forward = SequenceService.construct_non_recombinant_vector(_NONRECOMB_PARENT, _NONRECOMB_INSERT, "EcoRI", "BamHI")
+    result = SequenceService.construct_non_recombinant_vector(
+        _NONRECOMB_PARENT, reversed_insert, "EcoRI", "BamHI", reverse_insert=True,
+    )
+    assert result.upper() == forward
+
+
+def test_construct_non_recombinant_vector_keeps_insert_region_case():
+    """The insert region keeps the case of the insert, and the parent is returned in upper case."""
+    result = SequenceService.construct_non_recombinant_vector(_NONRECOMB_PARENT.lower(), _NONRECOMB_INSERT.lower(), "EcoRI", "BamHI")
+    assert result == "AAAAG" + "aattcaaaaaag" + "GATCCAAAA"
+
+
+def test_construct_non_recombinant_vector_refuses_missing_parent_three_prime_site():
+    """A parent without its 3' site is refused, where the legacy code returned an empty string."""
+    parent = "AAAAGAATTCCCCCCAAAA"
+    with pytest.raises(VectorConstructionError):
+        SequenceService.construct_non_recombinant_vector(parent, _NONRECOMB_INSERT, "EcoRI", "BamHI")
+
+
+def test_construct_non_recombinant_vector_refuses_missing_parent_five_prime_site():
+    """A parent without its 5' site is refused."""
+    parent = "AAAACCCCCCGGATCCAAAA"
+    with pytest.raises(VectorConstructionError):
+        SequenceService.construct_non_recombinant_vector(parent, _NONRECOMB_INSERT, "EcoRI", "BamHI")
+
+
+def test_construct_non_recombinant_vector_refuses_five_prime_site_after_three_prime_on_parent():
+    """A parent whose 5' site lies after its 3' site is refused."""
+    parent = "AAAAGGATCCCCCCGAATTCAAAA"
+    with pytest.raises(VectorConstructionError):
+        SequenceService.construct_non_recombinant_vector(parent, _NONRECOMB_INSERT, "EcoRI", "BamHI")
+
+
+def test_construct_non_recombinant_vector_refuses_insert_without_both_sites():
+    """An insert lacking the 3' site is refused."""
+    insert = "CCGAATTCAAAAAACCCC"
+    with pytest.raises(VectorConstructionError):
+        SequenceService.construct_non_recombinant_vector(_NONRECOMB_PARENT, insert, "EcoRI", "BamHI")
+
+
+def test_construct_non_recombinant_vector_refuses_unknown_enzyme_and_empty_inputs():
+    """Unknown enzymes, empty sequences, and missing sites are refused."""
+    with pytest.raises(VectorConstructionError):
+        SequenceService.construct_non_recombinant_vector(_NONRECOMB_PARENT, _NONRECOMB_INSERT, "NotAnEnzyme", "BamHI")
+    with pytest.raises(VectorConstructionError):
+        SequenceService.construct_non_recombinant_vector("", _NONRECOMB_INSERT, "EcoRI", "BamHI")
+    with pytest.raises(VectorConstructionError):
+        SequenceService.construct_non_recombinant_vector(_NONRECOMB_PARENT, "", "EcoRI", "BamHI")
+    with pytest.raises(VectorConstructionError):
+        SequenceService.construct_non_recombinant_vector(_NONRECOMB_PARENT, _NONRECOMB_INSERT, "EcoRI", None)
+
+
+def test_construct_non_recombinant_vector_refuses_degenerate_sites():
+    """Degenerate sites are not assembled without their overhang checks, so they raise NotImplementedError."""
+    with pytest.raises(NotImplementedError):
+        SequenceService.construct_non_recombinant_vector(_NONRECOMB_PARENT, _NONRECOMB_INSERT, "BciT130I", "BamHI")

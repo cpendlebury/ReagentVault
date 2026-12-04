@@ -534,6 +534,28 @@ def _feature_overlap_label(feature_type: str, feature_name: str) -> str:
     return name
 
 
+class VectorConstructionError(ValueError):
+    """Raised when a vector cannot be assembled from its parent and insert.
+
+    The legacy OpenFreezer construction routines raised one exception class
+    per failure. They are carried here as one error type with a message that
+    names the failure, which keeps the service surface small.
+    """
+
+
+def _cloning_enzyme(name: str):
+    """Return the Biopython enzyme for a cloning site name.
+
+    :param name: enzyme name, as used by Biopython, for example "EcoRI".
+    :return: the Biopython enzyme object.
+    :failure: raises VectorConstructionError when the name is not a known enzyme.
+    """
+    try:
+        return RestrictionBatch([name]).get(name)
+    except ValueError as exc:
+        raise VectorConstructionError("Unknown cloning site enzyme '" + str(name) + "'.") from exc
+
+
 class SequenceService:
     """Computes sequence properties for reagents and vectors."""
 
@@ -1348,6 +1370,100 @@ class SequenceService:
         if (insert_sequence or "").find(primer_sequence) != 0:
             return SequenceService.linker_from_oligo(insert_sequence, primer_sequence[1:], linker + primer_sequence[0])
         return linker
+
+    @staticmethod
+    def construct_non_recombinant_vector(
+        parent_vector: str,
+        insert: str,
+        five_prime_enzyme: str,
+        three_prime_enzyme: str,
+        reverse_insert: bool = False,
+    ) -> str:
+        """Assemble a non-recombinant vector from a parent vector and an insert.
+
+        The legacy constructNonRecombSequence routine replaced the region of the
+        parent vector between its cloning sites with the region of the insert
+        between the same two enzymes' sites. The parent is cut at its first 5'
+        site and its last 3' site, the insert at its first 5' site and last 3'
+        site. The vector is the parent up to its 5' cut, the insert region, and
+        the parent from its 3' cut.
+
+        When the two enzymes are the same, the search on both molecules is linear
+        and the 5' cut is the first site and the 3' cut is the last site. When
+        they differ, both molecules are circular. The legacy code made the same
+        choice, and the comment there explains why linear searches must not be
+        used for identical sites on the insert.
+
+        The case of the insert region is kept from the insert, as the legacy
+        code did. The parent is returned in upper case.
+
+        Degenerate cloning sites and hybrid sites are not yet ported. They raise
+        NotImplementedError rather than being assembled without their overhang
+        checks.
+
+        Two failures return an empty string in the legacy code: no 3' site on the
+        parent, and a 3' cut at the first base. Both now raise, and a 3' cut at
+        the first base is valid.
+
+        :param parent_vector: DNA sequence of the parent vector.
+        :param insert: DNA sequence of the insert.
+        :param five_prime_enzyme: enzyme name of the 5' cloning site.
+        :param three_prime_enzyme: enzyme name of the 3' cloning site.
+        :param reverse_insert: True to reverse complement the insert first.
+        :return: the assembled vector sequence.
+        :failure: raises VectorConstructionError when a sequence is empty, a site
+            is unknown or absent from either molecule, the 5' cut lies after the
+            3' cut on the parent, or the 5' cut lies after the 3' cut on the
+            insert. Raises NotImplementedError for degenerate sites.
+        """
+        if not five_prime_enzyme or not three_prime_enzyme:
+            raise VectorConstructionError("Both cloning site enzymes are required.")
+
+        parent = "".join((parent_vector or "").split()).upper()
+        insert_seq = "".join((insert or "").split())
+        if not parent:
+            raise VectorConstructionError("Empty parent vector sequence.")
+        if not insert_seq:
+            raise VectorConstructionError("Empty insert sequence.")
+
+        five_enzyme = _cloning_enzyme(five_prime_enzyme)
+        three_enzyme = _cloning_enzyme(three_prime_enzyme)
+        if five_enzyme.is_ambiguous() or three_enzyme.is_ambiguous():
+            raise NotImplementedError("Degenerate cloning sites are not yet ported.")
+
+        linear = five_prime_enzyme == three_prime_enzyme
+
+        if reverse_insert:
+            insert_seq = SequenceService.reverse_complement(insert_seq)
+
+        parent_bio = Seq(parent)
+        insert_bio = Seq(insert_seq.upper())
+
+        parent_five = sorted(five_enzyme.search(parent_bio, linear))
+        if not parent_five:
+            raise VectorConstructionError("5' cloning site not found on the parent vector.")
+        parent_three = sorted(three_enzyme.search(parent_bio, linear))
+        if not parent_three:
+            raise VectorConstructionError("3' cloning site not found on the parent vector.")
+
+        parent_five_cut = parent_five[0] - 1
+        parent_three_cut = parent_three[-1] - 1
+        if parent_five_cut > parent_three_cut:
+            raise VectorConstructionError("5' site occurs after 3' site on the parent vector.")
+
+        insert_five = sorted(five_enzyme.search(insert_bio, linear))
+        insert_three = sorted(three_enzyme.search(insert_bio, linear))
+        if not insert_five or not insert_three:
+            raise VectorConstructionError("Cloning sites not found in the insert.")
+
+        insert_five_cut = insert_five[0] - 1
+        insert_three_first_cut = insert_three[0] - 1
+        insert_three_last_cut = insert_three[-1] - 1
+        if insert_five_cut > insert_three_first_cut:
+            raise VectorConstructionError("5' site occurs after 3' site on the insert.")
+
+        insert_region = insert_seq[insert_five_cut:insert_three_last_cut]
+        return parent[:parent_five_cut] + insert_region + parent[parent_three_cut:]
 
     @staticmethod
     def construct_recombination_vector(parent_vector: str, insert_parent_vector: str) -> str:
