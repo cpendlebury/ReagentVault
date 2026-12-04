@@ -449,6 +449,83 @@ def test_find_restriction_sites_rejects_unknown_enzyme():
 
 
 # ---------------------------------------------------------------------
+# Vector oligo map
+# ---------------------------------------------------------------------
+
+
+def test_find_sequencing_primer_features_matches_oligo_on_vector():
+    """The sense oligo is placed forward on the vector between its bounds."""
+    features = SequenceService.find_sequencing_primer_features(
+        "ATGCATGCATGCATGC",
+        [{"id": 1, "lims_id": "O123", "sequence": "ATGCATGCATGC", "name": "MyPrimer", "status": "ACTIVE"}],
+    )
+    assert len(features) == 1
+    feature = features[0]
+    assert feature.get_feature_type() == "sequencing primer"
+    assert feature.get_feature_name() == "O123"
+    assert feature.get_feature_start() == 1
+    assert feature.get_feature_end() == 12
+    assert feature.get_feature_direction() == "forward"
+    assert feature.get_feature_descriptor_type() == "atgcatgcatgc"
+    assert feature.get_feature_descriptor_name() == SequenceService.calculate_tm("ATGCATGCATGC")
+
+
+def test_find_sequencing_primer_features_matches_reverse_complement_oligo():
+    """The antisense oligo is placed on the reverse strand of the vector."""
+    features = SequenceService.find_sequencing_primer_features(
+        "AAAAAAAAGGGG",
+        [{"id": 2, "lims_id": "O124", "sequence": "TTTTTTTT", "name": "Rev", "status": "ACTIVE"}],
+    )
+    assert len(features) == 1
+    feature = features[0]
+    assert feature.get_feature_direction() == "reverse"
+    assert feature.get_feature_start() == 8
+    assert feature.get_feature_end() == 1
+
+
+def test_find_sequencing_primer_features_skips_unmatched_and_failed_oligos():
+    """Failed oligos and oligos without a vector match are not placed."""
+    features = SequenceService.find_sequencing_primer_features(
+        "ATGCATGCATGCATGC",
+        [
+            {"id": 3, "lims_id": "O125", "sequence": "GGGGTTTT", "name": "Unmatched", "status": "Failed"},
+            {"id": 4, "lims_id": "O126", "sequence": "TTTTTTTT", "name": "Unmatched", "status": "ACTIVE"},
+        ],
+    )
+    assert features == []
+
+
+def test_prepare_oligo_map_features_sorts_by_size_descending():
+    """The map features are sorted by descending size for drawing."""
+    prepared = SequenceService.prepare_oligo_map_features(
+        [
+            SequenceFeature("sequencing primer", "O1", 30, 38, "forward", "ACGTACGTAC", 40.0),
+            SequenceFeature("sequencing primer", "O2", 10, 22, "forward", "ACGTACGTAC", 41.0),
+            SequenceFeature("promoter", "lacO1", 5, 9, "forward", "ACGTACGTAC", 42.0),
+        ],
+    )
+    assert [feature.get_feature_name() for feature in prepared] == ["O2", "O1", "lacO1"]
+
+
+def test_draw_oligo_map_renders_a_page():
+    """The vector oligo map draws onto a ReportLab canvas and saves a page."""
+    from io import BytesIO
+
+    from reportlab.pdfgen import canvas as reportlab_canvas
+
+    buffer = BytesIO()
+    pdf_canvas = reportlab_canvas.Canvas(buffer)
+    SequenceService.draw_oligo_map(
+        pdf_canvas,
+        300,
+        [SequenceFeature("sequencing primer", "O123", 10, 18, "forward", "ATGCATGCATGC", 42.0)],
+        "V123",
+        oligo_names={"O123": "MyPrimer"},
+    )
+    assert len(buffer.getvalue()) > 0
+
+
+# ---------------------------------------------------------------------
 # Vector sequence assembly and insert translation
 # ---------------------------------------------------------------------
 

@@ -4,8 +4,8 @@
 # reagents and vectors: nucleotide validation, GC content, molecular weight,
 # melting temperature (legacy approximation and nearest-neighbour), reverse
 # complement, translation, peptide mass, sequence features, restriction
-# analysis, vector reading frames, vector sequence assembly, and insert
-# translation.
+# analysis, vector reading frames, vector sequence assembly, insert
+# translation, and the vector oligo map.
 #
 # Direction of control: the service exposes pure functions over sequence
 # strings; no database state is consulted and no HTTP route calls it yet.
@@ -38,6 +38,9 @@
 #     two LoxP sites, flanked by the LoxP sites themselves. The replacement
 #     keeps the flanking LoxP sites so the assembled vector remains a
 #     recombination vector.
+#   - The vector oligo map divides a circular vector into unit angle sectors
+#     of 360 degrees divided by the vector length, and draws one arc per
+#     prepared feature.
 #
 # Known gaps: translation skips codons that contain N without reporting them,
 # as the legacy code did. ORF scanning (legacy findVectorORFs) is not ported.
@@ -47,11 +50,16 @@
 # them to vector or insert types is pending. Vector frame enumeration and the
 # LoxP recombination assembly with primer derived linkers are ported; vector
 # sequence assembly from restriction sites, primer mapping, and export are
-# pending.
+# pending. The vector oligo map is drawn on a ReportLab canvas and is not yet
+# exposed through the API; the database wiring behind the map data is pending.
+
+import math
 
 from Bio.Seq import Seq
 from Bio.SeqUtils import MeltingTemp
 from Bio.Restriction import AllEnzymes, Analysis, FormattedSeq, RestrictionBatch
+from reportlab.lib.colors import black, darkgray, white
+from reportlab.pdfgen.canvas import Canvas
 
 
 class ProteinSequence:
@@ -404,6 +412,14 @@ _ALL_ENZYMES_BATCH = RestrictionBatch(AllEnzymes)
 # The loxP site sequence used by the recombination vector assembly, as in the
 # legacy OpenFreezer constructRecombSequence routine.
 _LOXP_SEQUENCE = "ATAACTTCGTATAGCATACATTATACGAAGTTAT"
+
+# Vector oligo map drawing constants, as in the legacy OpenFreezer
+# oligos_vector_map routine.
+_MAP_PAGE_SIZE = (1500, 1500)
+_MAP_ORIGIN_X = 750.0
+_MAP_ORIGIN_Y = 750.0
+_MAP_RADIUS = 200.0
+_MAP_SEQUENCING_PRIMER_COLOR = "#7cfc00"
 
 # Feature types carried by the legacy OpenFreezer sequence classes, ported
 # from the DNA, protein, and RNA feature name lists in cgi/sequence.py. The
@@ -1146,3 +1162,402 @@ class SequenceService:
             "elucidate": enzyme.elucidate(),
             "compatible_ends": [str(e) for e in enzyme.compatible_end()],
         }
+
+    # ------------------------------------------------------------------
+    # Vector oligo map
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def find_sequencing_primer_features(vector_sequence: str, oligos: list[dict]) -> list[SequenceFeature]:
+        """Return the sequencing primer features mapped onto a vector.
+
+        The legacy drawMap routine collected the sequencing oligos of a
+        reagent, kept the oligos that were not flagged failed or do not use,
+        and placed a sequencing primer feature on the vector for every oligo
+        whose sequence matched, either directly or through its reverse
+        complement. The melting temperature of the oligo is carried as the
+        feature descriptor, as in the legacy routine.
+
+        :param vector_sequence: DNA sequence of the vector the oligos target.
+        :param oligos: sequencing oligo records, each with the keys "id", "lims_id", "sequence", "name", and "status".
+        :return: list of sequencing primer features in the order the oligos
+            were collected, empty when no oligo matches the vector.
+        """
+        vector = "".join((vector_sequence or "").split()).lower()
+        features = []
+
+        for oligo in oligos:
+            status = oligo.get("status") or ""
+            if status and status.lower() in ("failed", "do not use"):
+                continue
+
+            oligo_sequence = (oligo.get("sequence") or "").strip().lower()
+            oligo_tm = SequenceService.calculate_tm(oligo_sequence)
+            oligo_id = oligo.get("lims_id") or ""
+            oligo_name = oligo.get("name") or ""
+
+            if vector.find(oligo_sequence) >= 0:
+                start = vector.find(oligo_sequence) + 1
+                end = start + len(oligo_sequence) - 1
+                features.append(
+                    SequenceFeature("sequencing primer", oligo_id, start, end, "forward", oligo_sequence, oligo_tm),
+                )
+                continue
+
+            reverse_sequence = SequenceService.reverse_complement(oligo_sequence)
+            if vector.find(reverse_sequence) < 0:
+                continue
+
+            start = vector.find(reverse_sequence) + 1
+            end = start + len(reverse_sequence)
+            features.append(
+                SequenceFeature("sequencing primer", oligo_id, end - 1, start, "reverse", oligo_sequence, oligo_tm),
+            )
+
+        return features
+
+    @staticmethod
+    def prepare_oligo_map_features(features: list[SequenceFeature]) -> list[SequenceFeature]:
+        """Sort oligo map features by descending size and drop repeats.
+
+        The legacy drawMap routine sorted the features by size, largest first,
+        so that short features are not hidden behind long ones, and dropped a
+        feature that had already been collected for drawing.
+
+        :param features: sequencing primer features to prepare for drawing.
+        :return: sorted list of features with a positive size, largest first,
+            empty when no feature has a size.
+        """
+        sized = [feature for feature in features if feature.get_feature_size() > 0]
+        sizes = sorted({feature.get_feature_size() for feature in sized}, reverse=True)
+        prepared = []
+
+        for size in sizes:
+            for feature in sized:
+                if feature.get_feature_size() == size and feature not in prepared:
+                    prepared.append(feature)
+
+        return prepared
+
+    @staticmethod
+    def draw_oligo_map(
+        canvas: Canvas,
+        sequence_length: int,
+        features: list[SequenceFeature],
+        reagent_id: str = "",
+        oligo_names: dict | None = None,
+        feature_name_colors: dict | None = None,
+    ) -> None:
+        """Draw the vector oligo map onto a ReportLab canvas.
+
+        The map draws the vector as a circle of radius 200 on a 1500 by 1500
+        page, marks unit one at a fixed position inside the circle, draws one
+        arc per prepared feature, and lists the sequencing primers below the
+        circle.
+
+        :param canvas: ReportLab canvas the map is drawn onto.
+        :param sequence_length: length of the vector sequence in nucleotides.
+        :param features: prepared oligo map features, as from
+            prepare_oligo_map_features.
+        :param reagent_id: identifier of the vector being mapped, drawn at the
+            centre of the circle.
+        :param oligo_names: optional mapping of oligo identifier to display
+            name, used for the sequencing primer list.
+        :param feature_name_colors: optional mapping of feature type to drawing
+            colour, used for the legend and for the arcs.
+        :return: None when the map was drawn; ReportLab raises on canvas errors.
+        """
+        origin_x = _MAP_ORIGIN_X
+        origin_y = _MAP_ORIGIN_Y
+        radius = _MAP_RADIUS
+
+        canvas.setPageSize(_MAP_PAGE_SIZE)
+        canvas.setStrokeColorRGB(0, 0, 0)
+        canvas.saveState()
+        canvas.circle(origin_x, origin_y, radius)
+        canvas.restoreState()
+
+        unit_angle_measure = float(360) / float(sequence_length) if sequence_length > 0 else 0.0
+
+        canvas.setLineWidth(1)
+        canvas.setStrokeColor(black)
+        canvas.setFillColor(white)
+        canvas.saveState()
+        marker = canvas.beginPath()
+        marker.moveTo(origin_x, origin_y + radius - 14)
+        marker.lineTo(origin_x, origin_y + radius - 28)
+        marker.lineTo(origin_x + 8, origin_y + radius - 21)
+        marker.lineTo(origin_x, origin_y + radius - 14)
+        canvas.drawPath(marker, True, True)
+        marker_text = canvas.beginText()
+        marker_text.setStrokeColor(black)
+        marker_text.setFillColor(black)
+        marker_text.setFont("Helvetica-Bold", 16)
+        marker_text.setTextOrigin(origin_x - 3, origin_y + radius - 50)
+        marker_text.textOut("1")
+        canvas.drawText(marker_text)
+        canvas.restoreState
+
+        colors = feature_name_colors or {}
+        feature_names = sorted(colors.keys())
+        prev_legend = 1465.0
+        if len(feature_names) > 0:
+            ox_legend = 1280.0
+            oy_legend = 1465.0
+            prev_legend = oy_legend
+            canvas.setStrokeColor(darkgray)
+            canvas.setFillColor(white)
+            canvas.saveState()
+            origin_spacer = -19 if len(feature_names) > 15 else 65
+            coeff = 12 if len(feature_names) > 15 else 15
+            origin_legend = prev_legend + origin_spacer - len(feature_names) * coeff
+            x = (990 - origin_legend) / len(feature_names)
+            if x < 12:
+                x = 12
+            legend_height = len(feature_names) * x + 55
+            canvas.rect(ox_legend - 25, origin_legend - 35, 215, legend_height, 1, 1)
+            canvas.restoreState
+
+            for feature_name in feature_names:
+                color = colors[feature_name]
+                if feature_name in ("5' cloning site", "3' cloning site", "5' linker", "3' linker"):
+                    continue
+                if not color:
+                    continue
+                canvas.setStrokeColor(color)
+                canvas.setFillColor(color)
+                canvas.saveState()
+                canvas.rect(1280 - 15, prev_legend - 20, 25, 8, 1, 1)
+                text = canvas.beginText()
+                text.setStrokeColor(color)
+                text.setFillColor(color)
+                text.setFont("Helvetica-Bold", 10)
+                text.setTextOrigin(1280 + 12, prev_legend - 20)
+                text.textOut(" - " + feature_name.upper())
+                canvas.drawText(text)
+                canvas.restoreState
+                prev_legend = prev_legend - 15
+
+        canvas.setStrokeColor(_MAP_SEQUENCING_PRIMER_COLOR)
+        canvas.setFillColor(_MAP_SEQUENCING_PRIMER_COLOR)
+        canvas.saveState()
+        canvas.rect(1280 - 15, prev_legend - 20, 25, 8, 1, 1)
+        text = canvas.beginText()
+        text.setStrokeColor(black)
+        text.setFillColor(black)
+        text.setFont("Helvetica-Bold", 10)
+        text.setTextOrigin(1280 + 12, prev_legend - 20)
+        text.textOut(" - " + "SEQUENCING PRIMER")
+        canvas.drawText(text)
+        canvas.restoreState
+
+        canvas.setFont("Helvetica-Bold", 32)
+        canvas.setFillColor(black)
+        canvas.saveState()
+        canvas.drawCentredString(origin_x, origin_y + 35, reagent_id)
+        canvas.drawCentredString(origin_x, origin_y + 10, "nt 1 - " + str(sequence_length))
+        canvas.restoreState
+
+        fStartPos = sorted(feature.get_feature_start() for feature in features)
+
+        for feature in features:
+            fType = feature.get_feature_type()
+            fValue = feature.get_feature_name()
+            fSize = feature.get_feature_size()
+            if fType == "sequencing primer":
+                fColor = _MAP_SEQUENCING_PRIMER_COLOR
+                textColor = black
+                oligo_id = fValue
+                oligo_name = (oligo_names or {}).get(oligo_id, "")
+                if oligo_name:
+                    fValue = fValue + " " + oligo_name
+            else:
+                fColor = colors.get(fType)
+                textColor = fColor
+
+            if fType == "cdna insert":
+                fValue = "cDNA Insert"
+            elif fType == "promoter":
+                fValue = fValue + " " + fType
+
+            fStart = feature.get_feature_start()
+            fEnd = feature.get_feature_end()
+            fTxt = fValue + " (" + str(fStart) + "-" + str(fEnd) + ")"
+
+            if fSize > 0:
+                f_start = fStart * unit_angle_measure
+                startAngle = 90 - f_start
+                f_end_angle = 90 - fEnd * unit_angle_measure
+                endAngle = f_end_angle
+                extAngle = -1 * (fEnd * unit_angle_measure - f_start)
+
+                x1 = origin_x - radius
+                y1 = origin_y - radius
+                x2 = origin_x + radius
+                y2 = origin_y + radius
+
+                p = canvas.beginPath()
+                canvas.setLineWidth(10)
+                canvas.setLineJoin(1)
+                canvas.setStrokeColor(fColor)
+                canvas.saveState()
+                canvas.arc(x1, y1, x2, y2, startAngle, extAngle)
+                canvas.drawPath(p)
+                canvas.restoreState
+
+                startAngle_rad = (startAngle * math.pi) / 180.0
+                endAngle_rad = (endAngle * math.pi) / 180.0
+
+                canvas.setStrokeColor(fColor)
+                canvas.setFillColor(fColor)
+                canvas.setFont("Helvetica-Bold", 9)
+                canvas.saveState()
+                arc_x_start = origin_x + (radius + 5) * math.cos(startAngle_rad)
+                arc_y_start = origin_y + (radius + 5) * math.sin(startAngle_rad)
+                arc_x_end = origin_x + (radius + 5) * math.cos(endAngle_rad)
+                arc_y_end = origin_y + (radius + 5) * math.sin(endAngle_rad)
+                canvas.setStrokeColor(fColor)
+                canvas.setFillColor(fColor)
+                canvas.setFont("Helvetica-Bold", 12)
+                canvas.saveState()
+                delta = 45
+
+                if fStart < sequence_length / 2:
+                    if arc_y_start > origin_y:
+                        fInd = fStartPos.index(fStart)
+                        fY = len(fStartPos) - fInd
+                        canvas.setStrokeColor(fColor)
+                        canvas.setFillColor(fColor)
+                        canvas.setLineWidth(1)
+                        canvas.saveState()
+                        canvas.line(
+                            arc_x_start,
+                            arc_y_start,
+                            arc_x_start + abs(math.sin(delta)) * (fInd * 10),
+                            arc_y_start + abs(math.cos(delta)) * (fY * 10),
+                        )
+                        canvas.setStrokeColor(textColor)
+                        canvas.setFillColor(textColor)
+                        canvas.setFont("Helvetica-Bold", 8)
+                        canvas.saveState()
+                        canvas.drawString(
+                            arc_x_start + abs(math.sin(delta)) * (fInd * 10) + 2,
+                            arc_y_start + abs(math.cos(delta)) * (fY * 10) - math.cos(delta) * 0.9,
+                            fTxt,
+                        )
+                        canvas.restoreState
+                    else:
+                        fInd = fStartPos.index(fStart)
+                        fY = len(fStartPos) - fInd
+                        canvas.setStrokeColor(fColor)
+                        canvas.setFillColor(fColor)
+                        canvas.setLineWidth(1)
+                        canvas.saveState()
+                        canvas.line(
+                            arc_x_start,
+                            arc_y_start,
+                            arc_x_start + abs(math.sin(delta)) * (fY * 10),
+                            arc_y_start - abs(math.cos(delta)) * (fInd * 10),
+                        )
+                        canvas.setStrokeColor(textColor)
+                        canvas.setFillColor(textColor)
+                        canvas.setFont("Helvetica-Bold", 8)
+                        canvas.saveState()
+                        canvas.drawString(
+                            arc_x_start + abs(math.sin(delta)) * (fY * 10) + 2,
+                            arc_y_start - abs(math.cos(delta)) * (fInd * 10) - math.cos(delta) * 0.9,
+                            fTxt,
+                        )
+                        canvas.restoreState
+                else:
+                    if arc_y_start > origin_y:
+                        fInd = fStartPos.index(fStart)
+                        fY = len(fStartPos) - fInd
+                        canvas.setStrokeColor(fColor)
+                        canvas.setFillColor(fColor)
+                        canvas.setLineWidth(1)
+                        canvas.saveState()
+                        canvas.line(
+                            arc_x_start,
+                            arc_y_start,
+                            arc_x_start - abs(math.sin(delta)) * (fY * 10),
+                            arc_y_start + abs(math.cos(delta)) * (fInd * 10),
+                        )
+                        canvas.setStrokeColor(textColor)
+                        canvas.setFillColor(textColor)
+                        canvas.setFont("Helvetica-Bold", 8)
+                        canvas.saveState()
+                        canvas.drawRightString(
+                            arc_x_start - abs(math.sin(delta)) * (fY * 10) + 2,
+                            arc_y_start + abs(math.cos(delta)) * (fInd * 10),
+                            fTxt,
+                        )
+                        canvas.restoreState
+                    else:
+                        fInd = fStartPos.index(fStart)
+                        fY = len(fStartPos) - fInd
+                        canvas.setStrokeColor(fColor)
+                        canvas.setFillColor(fColor)
+                        canvas.setLineWidth(1)
+                        canvas.saveState()
+                        canvas.line(
+                            arc_x_start,
+                            arc_y_start,
+                            arc_x_start - abs(math.sin(delta)) * (fInd * 10),
+                            arc_y_start - abs(math.cos(delta)) * (fY * 10),
+                        )
+                        canvas.setStrokeColor(textColor)
+                        canvas.setFillColor(textColor)
+                        canvas.setFont("Helvetica-Bold", 8)
+                        canvas.saveState()
+                        canvas.drawRightString(
+                            arc_x_start - abs(math.sin(delta)) * (fInd * 10) - 2,
+                            arc_y_start - abs(math.cos(delta)) * (fY * 10) - math.cos(delta) * 12,
+                            fTxt,
+                        )
+                        canvas.restoreState
+
+        prev_legend = 1365
+        text = canvas.beginText()
+        text.setStrokeColor(black)
+        text.setFillColor(black)
+        text.setFont("Helvetica-Bold", 10)
+        text.setTextOrigin(40, prev_legend - 15)
+        text.textOut("Sequencing primers for " + reagent_id + ":")
+        canvas.drawText(text)
+        canvas.restoreState
+
+        prev_legend = prev_legend - 18
+        fColor = _MAP_SEQUENCING_PRIMER_COLOR
+
+        tmp_oligos: dict[int, list[SequenceFeature]] = {}
+        for feature in features:
+            tmp_oligos.setdefault(feature.get_feature_start(), []).append(feature)
+
+        for oligo_start in sorted(tmp_oligos):
+            for feature in tmp_oligos[oligo_start]:
+                oligo_id = feature.get_feature_name()
+                oligo_tm = feature.get_feature_descriptor_name()
+                oligo_end = feature.get_feature_end()
+                oligo_dir = feature.get_feature_direction()
+                oligo_name = (oligo_names or {}).get(oligo_id, "")
+                canvas.setStrokeColor(fColor)
+                canvas.setFillColor(fColor)
+                canvas.saveState()
+                canvas.rect(45, prev_legend - 15, 15, 6, 1, 1)
+                canvas.restoreState
+                text = canvas.beginText()
+                text.setStrokeColor(black)
+                text.setFillColor(black)
+                text.setFont("Helvetica-Bold", 10)
+                text.setTextOrigin(65, prev_legend - 15)
+                if len(oligo_name) > 0:
+                    text.textOut(oligo_id + ": " + oligo_name + " (" + str(oligo_start) + "-" + str(oligo_end) + "), " + oligo_dir)
+                else:
+                    text.textOut(oligo_id + ": (" + str(oligo_start) + "-" + str(oligo_end) + "), " + oligo_dir)
+                canvas.drawText(text)
+                canvas.restoreState
+                prev_legend = prev_legend - 15
+
+        canvas.showPage()
+        canvas.save()
