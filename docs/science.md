@@ -125,8 +125,8 @@ Modes, selected by the legacy open/closed value (case-insensitive):
 |---|---|
 | `open with atg` | Translation starts at the first ATG and runs to the end. A stop codon before the first ATG is ignored. A stop codon after it discards the translation. |
 | `open no atg` / `open, no atg` | Translation runs from the start of the frame to the end. Any stop codon discards the translation. |
-| `closed with atg` | Starts at the first ATG and ends at the first stop codon, which is included. |
-| `closed no atg` / `closed, no atg` | Starts at the first base of the frame and ends at the first stop codon, which is included. |
+| `closed with atg` | Starts at the first ATG and ends at the first stop codon, which is included. Returns `None` if no stop codon is reached. |
+| `closed no atg` / `closed, no atg` | Starts at the first base of the frame and ends at the first stop codon, which is included. Returns `None` if no stop codon is reached. |
 | `special cdna with utrs` | Translates the whole frame and picks the longest ATG-initiated open reading frame between stop codons. Returns `None` if the frame has no stop codon. |
 | `non-coding` / `none` | Returns an empty translation. |
 
@@ -135,9 +135,13 @@ An unrecognized mode returns an empty translation with coordinates −1.
 Coordinates are one based and inclusive on the DNA strand. A `ProteinSequence`
 with `seq_start` or `seq_end` of −1 did not resolve a start or end.
 
-Codons that contain N or any other character outside A, C, G, and T are
-skipped silently. This matches the legacy code. It can hide a frame problem;
-a future version should report skipped codons.
+A complete codon that contains N or any other character outside A, C, G, and T
+is translated as X. Every codon keeps one residue, so protein positions stay
+aligned with codon positions, and the coordinates derived from them map back
+onto the DNA. The legacy code dropped such codons, which shifted those
+coordinates and could remove a whole ORF from the scan. The true residue is not
+inferred, and an ambiguous codon can hide a stop codon. A peptide containing X
+has a peptide mass of 0.0, as in the legacy code.
 
 `translate_all` runs frames 1 to 3 in the chosen mode and returns the longest
 protein. Ties keep the earlier frame.
@@ -222,7 +226,8 @@ is still pending.
 - Legacy Tm is not salt-corrected. Use `calculate_tm_nn` for primers.
 - Molecular weight is for linear single stranded DNA only. Double stranded,
   circular, modified, and RNA molecules are not handled.
-- Translation skips N-containing codons silently.
+- Ambiguous codons translate to X; the residue they could encode is not
+  inferred, and an ambiguous codon can hide a stop codon.
 - Nothing in the API exposes these calculations yet. They are callable only
   from Python.
 - No sequences are stored. The legacy `Sequences_tbl` has no ReagentVault
@@ -288,6 +293,25 @@ From the checklist in the formal plan, section 13:
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **Reading frame defect fixes.** Corrected the translation and ORF scan
+  defects found in review, which the legacy code shared.
+  - Codons containing N or other ambiguity codes translate to X instead of
+    being dropped. Dropping a codon shifted the protein positions away from the
+    DNA, so coordinates were wrong and an ORF could drop out of the scan.
+  - ORF scanning takes each ORF's start from its position in the protein.
+    The legacy code searched the protein for the ORF string, so repeated ORFs
+    all reported the first one's coordinates.
+  - A 3′ tail with no stop codon is no longer reported as an ORF. The legacy
+    code added a stop that was not in the sequence, which gave a negative start.
+  - The special cDNA mode takes the start of its chosen ORF from its position,
+    which fixes the same repeated-sequence problem.
+  - Closed modes that reach the end of the sequence without a stop codon return
+    `None`, not an unresolved result with an end of −1.
+  - Open modes that stop immediately return unresolved coordinates of −1 for
+    both ends, not a start of 1 with an end of 0.
+  - A cDNA start below 1 with a positive end raises `ValueError`, not an empty
+    fragment.
 
 - **Export validity fixes.** Corrected the legacy output defects that produced
   invalid files, checked by parsing the output with Biopython.

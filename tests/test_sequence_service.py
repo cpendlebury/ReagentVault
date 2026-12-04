@@ -799,3 +799,69 @@ def test_translate_insert_cdna_returns_none_when_no_open_reading_frame_resolves(
     insert = "GGGGATGAAATAACCCC"
     assert SequenceService.translate_insert_cdna(insert, 5, 13, "open with atg") is None
     assert SequenceService.translate_insert_cdna(insert, 5, 4, "closed with atg") is None
+
+
+# ---------------------------------------------------------------------
+# Reading frame defects
+# ---------------------------------------------------------------------
+
+
+def test_translate_ambiguous_codon_translates_to_x_and_keeps_position():
+    """A codon with N keeps its residue position, so later coordinates still match the DNA."""
+    result = SequenceService.translate("ATGNNNGCTTAA", 1, "closed with atg")
+    assert result is not None
+    assert result.get_sequence() == "MXA*"
+    assert result.get_seq_start() == 1
+    assert result.get_seq_end() == 12
+    assert result.get_peptide_mass() == 0.0
+
+
+def test_find_vector_ors_keeps_orf_with_ambiguous_codon():
+    """An ambiguous codon inside an ORF does not drop the ORF from the scan."""
+    sequence = "ATG" + "NNN" + "GCT" * 99 + "TAA"
+    results = SequenceService.find_vector_ors(sequence, 1)
+    assert len(results) == 1
+    assert results[0].get_sequence().startswith("MX")
+    assert results[0].get_seq_start() == 1
+    assert results[0].get_seq_end() == len(sequence)
+
+
+def test_find_vector_ors_gives_each_repeated_orf_its_own_coordinates():
+    """Two identical ORFs report their own start positions, not the first one's."""
+    orf = "ATG" + "GCT" * 100 + "TAA"
+    results = SequenceService.find_vector_ors(orf + orf, 1)
+    assert [(result.get_seq_start(), result.get_seq_end()) for result in results] == [(1, 306), (307, 612)]
+
+
+def test_find_vector_ors_does_not_report_tail_without_stop_codon():
+    """A 3' tail with no stop codon is not an ORF and has no negative start."""
+    assert SequenceService.find_vector_ors("ATG" + "GCT" * 100, 1) == []
+
+
+def test_translate_closed_mode_without_stop_returns_none():
+    """A closed translation that runs off the sequence has no resolved end and is discarded."""
+    assert SequenceService.translate("ATGGCTGCT", 1, "closed with atg") is None
+    assert SequenceService.translate("CGGG", 3, "closed no atg") is None
+
+
+def test_translate_open_mode_stopping_at_once_is_unresolved():
+    """An open translation that stops immediately has both coordinates unresolved."""
+    result = SequenceService.translate("ATGTAA", 1, "open with atg")
+    assert result is not None
+    assert result.get_sequence() == ""
+    assert (result.get_seq_start(), result.get_seq_end()) == (-1, -1)
+
+
+def test_translate_special_mode_repeated_orf_keeps_its_own_coordinates():
+    """The special cDNA mode reports the position of the chosen ORF, not the first identical Met."""
+    result = SequenceService.translate("ATGTAAGCTATGTAA", 1, "special cdna with utrs")
+    assert result is not None
+    assert result.get_sequence() == "M*"
+    assert result.get_seq_start() == 10
+    assert result.get_seq_end() == 15
+
+
+def test_find_insert_cdna_refuses_start_below_one():
+    """A cDNA start of zero with a positive end is refused rather than sliced from the end."""
+    with pytest.raises(ValueError):
+        SequenceService.find_insert_cdna("GGGGATGAAATAACCCC", 0, 5)

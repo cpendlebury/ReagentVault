@@ -42,8 +42,8 @@
 #     of 360 degrees divided by the vector length, and draws one arc per
 #     prepared feature.
 #
-# Known gaps: translation skips codons that contain N without reporting them,
-# as the legacy code did. ORF scanning (legacy findVectorORFs) is not ported.
+# Known gaps: a codon that contains N or another ambiguity code is translated
+# as X rather than resolved to the residue it could encode.
 # RNA calculations and degenerate codon handling are pending. Restriction
 # analysis is not exposed through the API yet. Sequence features are modeled
 # and carried on ProteinSequence; storing them against reagents and scoping
@@ -452,6 +452,23 @@ PROTEIN_FEATURE_TYPES = ("Cleavage Site", "Miscellaneous", "Tag")
 RNA_FEATURE_TYPES = ()
 
 
+def _codon_residue(codon: str) -> str | None:
+    """Return the residue for one codon, or None when the codon is incomplete.
+
+    A complete codon that is not in the standard table, such as a codon with
+    N or another ambiguity code, is returned as X. Every codon therefore keeps
+    one residue, so the protein positions stay aligned with the codon
+    positions and the coordinates derived from them map back onto the DNA.
+
+    :param codon: up to three upper cased nucleotides.
+    :return: the one letter residue, "*" for a stop, "X" for an ambiguous
+        codon, or None when fewer than three nucleotides remain.
+    """
+    if len(codon) < 3:
+        return None
+    return _TRIPHLET_TABLE.get(codon, "X")
+
+
 class SequenceService:
     """Computes sequence properties for reagents and vectors."""
 
@@ -666,17 +683,21 @@ class SequenceService:
         The translation mode is selected by the legacy open/closed value.
         Recognized modes are ``open with atg``, ``open no atg``, ``closed
         with atg``, ``closed no atg``, ``special cdna with utrs``, and
-        ``non-coding`` or ``none``. Codons that contain N or any other
-        character outside A, C, G, and T are skipped silently, as the legacy
-        code did. An unrecognized mode returns an empty translation with
-        coordinates of -1.
+        ``non-coding`` or ``none``. A codon containing N or another character
+        outside A, C, G, and T is translated as X, so the residue positions
+        stay aligned with the DNA. An unrecognized mode returns an empty
+        translation with coordinates of -1.
+
+        Closed modes must reach a stop codon. A closed translation that runs
+        off the end of the sequence has no resolved end and is discarded.
 
         :param sequence: input DNA sequence.
         :param frame: one based translation frame.
         :param open_closed: open/closed mode string.
         :return: ProteinSequence carrying the translated sequence and its DNA
-            coordinates, or None when the special cDNA mode finds no stop
-            codon. The non coding mode returns an empty translation.
+            coordinates, or None when a closed mode finds no stop codon or the
+            special cDNA mode finds no stop codon. The non coding mode returns
+            an empty translation.
         """
         protein = ""
         start = frame - 1
@@ -689,18 +710,19 @@ class SequenceService:
         if mode == "open with atg":
             while start < seq_len:
                 codon = seq[start : start + 3]
-                if codon in _TRIPHLET_TABLE:
-                    if codon != "ATG" and len(protein) == 0:
-                        start += 3
-                    elif _TRIPHLET_TABLE[codon] == "*":
-                        protein = ""
-                        break
-                    else:
-                        if codon == "ATG" and len(protein) == 0:
-                            seq_start = start + 1
-                        protein += _TRIPHLET_TABLE[codon]
-                        start += 3
+                residue = _codon_residue(codon)
+                if residue is None:
+                    break
+                if codon != "ATG" and len(protein) == 0:
+                    start += 3
+                elif residue == "*":
+                    protein = ""
+                    seq_start = -1
+                    break
                 else:
+                    if codon == "ATG" and len(protein) == 0:
+                        seq_start = start + 1
+                    protein += residue
                     start += 3
             seq_end = seq_start + len(protein) * 3 - 1
 
@@ -708,88 +730,93 @@ class SequenceService:
             seq_start = frame
             while start < seq_len:
                 codon = seq[start : start + 3]
-                if codon in _TRIPHLET_TABLE:
-                    if _TRIPHLET_TABLE[codon] == "*":
-                        protein = ""
-                        break
-                    protein += _TRIPHLET_TABLE[codon]
-                    start += 3
-                else:
-                    start += 3
+                residue = _codon_residue(codon)
+                if residue is None:
+                    break
+                if residue == "*":
+                    protein = ""
+                    break
+                protein += residue
+                start += 3
             seq_end = seq_start + len(protein) * 3 - 1
 
         elif mode == "closed with atg":
             while start < seq_len:
                 codon = seq[start : start + 3]
-                if codon in _TRIPHLET_TABLE:
-                    if codon != "ATG" and len(protein) == 0:
-                        start += 3
-                    elif codon == "ATG" and len(protein) == 0:
-                        seq_start = start + 1
-                        protein += _TRIPHLET_TABLE[codon]
+                residue = _codon_residue(codon)
+                if residue is None:
+                    break
+                if codon != "ATG" and len(protein) == 0:
+                    start += 3
+                elif codon == "ATG" and len(protein) == 0:
+                    seq_start = start + 1
+                    protein += residue
+                    start += 3
+                else:
+                    protein += residue
+                    if residue != "*":
                         start += 3
                     else:
-                        protein += _TRIPHLET_TABLE[codon]
-                        if _TRIPHLET_TABLE[codon] != "*":
-                            start += 3
-                        else:
-                            seq_end = start + 3
-                            break
-                else:
-                    start += 3
+                        seq_end = start + 3
+                        break
+            if seq_end < 0:
+                return None
 
         elif mode in ("closed, no atg", "closed no atg"):
             seq_start = frame
             while start < seq_len:
                 codon = seq[start : start + 3]
-                if codon in _TRIPHLET_TABLE:
-                    protein += _TRIPHLET_TABLE[codon]
-                    if _TRIPHLET_TABLE[codon] != "*":
-                        start += 3
-                    else:
-                        seq_end = start + 3
-                        break
-                else:
+                residue = _codon_residue(codon)
+                if residue is None:
+                    break
+                protein += residue
+                if residue != "*":
                     start += 3
+                else:
+                    seq_end = start + 3
+                    break
+            if seq_end < 0:
+                return None
 
         elif mode == "special cdna with utrs":
             while start < seq_len:
                 codon = seq[start : start + 3]
-                if codon in _TRIPHLET_TABLE:
-                    protein += _TRIPHLET_TABLE[codon]
-                    start += 3
-                else:
-                    start += 3
-            last_stop_index = len(protein)
-            longest_sub = ""
-            longest = -1
-            original = protein
-            if protein.find("*") < 0:
+                residue = _codon_residue(codon)
+                if residue is None:
+                    break
+                protein += residue
+                start += 3
+            if "*" not in protein:
                 return None
-            while last_stop_index > 0:
-                tmp_end_1 = protein.rfind("*")
-                sub1 = protein[0:tmp_end_1]
-                tmp_end_2 = sub1.rfind("*")
-                sub2 = sub1[tmp_end_2 + 1 :]
-                met_index = sub2.find("M")
-                if met_index >= 0:
-                    tmp_orf = sub2[met_index:]
-                    if len(tmp_orf) > longest:
-                        longest_sub = tmp_orf
-                        longest = len(tmp_orf)
-                protein = sub1
-                last_stop_index = len(protein)
-            if len(longest_sub) > 0:
-                sub_start = original.find(longest_sub)
-                sub_end = sub_start + len(longest_sub)
-                seq_start = sub_start * 3 + frame
-                protein = original[sub_start : sub_end + 1]
+            # Stop terminated segments are visited from the 3' end. Each
+            # segment contributes the portion from its first Met, and only a
+            # strictly longer candidate replaces the current one, as in the
+            # legacy routine. The tail after the last stop is not a candidate.
+            original = protein
+            stops = [index for index, residue in enumerate(original) if residue == "*"]
+            previous_stops = [-1] + stops[:-1]
+            longest = -1
+            longest_start = -1
+            longest_stop = -1
+            for previous, stop in reversed(list(zip(previous_stops, stops))):
+                met = original.find("M", previous + 1, stop)
+                if met >= 0 and stop - met > longest:
+                    longest = stop - met
+                    longest_start = met
+                    longest_stop = stop
+            if longest_start >= 0:
+                protein = original[longest_start : longest_stop + 1]
+                seq_start = longest_start * 3 + frame
+                seq_end = seq_start + len(protein) * 3 - 1
             else:
-                protein = longest_sub
-            seq_end = seq_start + len(protein) * 3 - 1
+                protein = ""
 
         elif mode in ("non-coding", "none"):
             pass
+
+        if not protein:
+            seq_start = -1
+            seq_end = -1
 
         return ProteinSequence(protein, frame, seq_start, seq_end)
 
@@ -837,12 +864,15 @@ class SequenceService:
             portion within the insert sequence.
         :return: the cDNA substring between the two coordinates, or empty
             when the end coordinate is not positive.
+        :failure: raises ValueError when the end coordinate is positive and the
+            start coordinate is below one. The legacy code allowed a start of
+            zero, which slicing treated as an offset from the end of the
+            sequence, so the value is refused rather than sliced.
         """
         sequence = insert_sequence or ""
         if cdna_end > 0:
-            # The legacy code allowed a start coordinate of zero, which the
-            # slice indexing then treated as a negative offset from the end of
-            # the sequence; the quirk is preserved until it is cleaned up.
+            if cdna_start < 1:
+                raise ValueError("cDNA start must be at least 1 when the cDNA end is set.")
             return sequence[cdna_start - 1 : cdna_end]
         return ""
 
@@ -896,7 +926,10 @@ class SequenceService:
 
         An ORF is a translation unit that begins at the first ATG in a protein
         chunk longer than 100 characters, includes the stop codon, and is itself
-        longer than 100 characters.
+        longer than 100 characters. A chunk at the 3' end of the sequence that
+        has no stop codon is not an ORF and is not reported. The start
+        coordinate is taken from the chunk position, not from a search of the
+        protein, so repeated sequences keep their own coordinates.
 
         :param sequence: DNA sequence.
         :param frame: one based frame to scan.
@@ -911,26 +944,27 @@ class SequenceService:
         results = []
 
         while start < seq_len:
-            codon = seq[start : start + 3]
-            if codon in _TRIPHLET_TABLE:
-                protein += _TRIPHLET_TABLE[codon]
-                start += 3
-            else:
-                start += 3
+            residue = _codon_residue(seq[start : start + 3])
+            if residue is None:
+                break
+            protein += residue
+            start += 3
 
         chunks = protein.split("*")
-        for chunk in chunks:
+        chunk_start = 0
+        for index, chunk in enumerate(chunks):
+            if index == len(chunks) - 1:
+                break
             if len(chunk) > 100:
                 met_start = chunk.find("M")
                 if met_start >= 0:
                     orf = chunk[met_start:] + "*"
                     if len(orf) > 100:
-                        sub_start = protein.find(orf)
-                        sub_end = sub_start + len(orf)
-                        seq_start = sub_start * 3 + frame
+                        seq_start = (chunk_start + met_start) * 3 + frame
                         seq_end = seq_start + len(orf) * 3 - 1
                         peptide_mass = SequenceService.calculate_peptide_mass(orf)
                         results.append(ProteinSequence(orf, frame, seq_start, seq_end, peptide_mass))
+            chunk_start += len(chunk) + 1
 
         return results
 
