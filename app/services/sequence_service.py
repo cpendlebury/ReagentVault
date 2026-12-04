@@ -1126,28 +1126,200 @@ class SequenceService:
                 content += "******************************************************\n"
 
                 for orf in by_frame[frame_number]:
-                    orf_seq = orf.get_sequence()
-                    if len(orf_seq) >= 100:
-                        orf_low, orf_high = sorted((orf.get_seq_start(), orf.get_seq_end()))
-                        content += "\nORF no. " + str(orf_no) + "\n======================\n"
-                        content += "Start position = " + str(orf.get_seq_start()) + "\n"
-                        content += "Stop position = " + str(orf.get_seq_end()) + "\n"
-                        content += "Length: " + str(len(orf_seq)) + " aa\n"
-                        content += "Molecular Weight: " + _legacy_float_text(orf.get_peptide_mass()) + " kDa\n\n"
-                        content += orf_seq
-                        content += "\n\nOverlapping features:\n---------------------\n"
-
-                        for feature in feature_list:
-                            feature_low, feature_high = sorted((feature.get_feature_start(), feature.get_feature_end()))
-                            if feature_low <= orf_high and feature_high >= orf_low:
-                                label = _feature_overlap_label(feature.get_feature_type(), feature.get_feature_name())
-                                content += label + ": " + str(feature.get_feature_start()) + "-" + str(feature.get_feature_end()) + "\n"
-
-                        content += "\n"
+                    if len(orf.get_sequence()) >= 100:
+                        content += SequenceService._orf_report_block(orf_no, orf, feature_list)
                     orf_no += 1
 
             if orientation == "forward":
                 content += "\n"
+
+        return content
+
+    @staticmethod
+    def _orf_report_block(orf_no: int, orf: ProteinSequence, feature_list: list[SequenceFeature]) -> str:
+        """Return the report block of one ORF, as the legacy frame reports wrote it.
+
+        :param orf_no: number printed in the heading of the block.
+        :param orf: the ORF to describe.
+        :param feature_list: vector features that an ORF may overlap.
+        :return: the text block, ending with a blank line.
+        """
+        orf_seq = orf.get_sequence()
+        orf_low, orf_high = sorted((orf.get_seq_start(), orf.get_seq_end()))
+        block = "\nORF no. " + str(orf_no) + "\n======================\n"
+        block += "Start position = " + str(orf.get_seq_start()) + "\n"
+        block += "Stop position = " + str(orf.get_seq_end()) + "\n"
+        block += "Length: " + str(len(orf_seq)) + " aa\n"
+        block += "Molecular Weight: " + _legacy_float_text(orf.get_peptide_mass()) + " kDa\n\n"
+        block += orf_seq
+        block += "\n\nOverlapping features:\n---------------------\n"
+        for feature in feature_list:
+            feature_low, feature_high = sorted((feature.get_feature_start(), feature.get_feature_end()))
+            if feature_low <= orf_high and feature_high >= orf_low:
+                label = _feature_overlap_label(feature.get_feature_type(), feature.get_feature_name())
+                block += label + ": " + str(feature.get_feature_start()) + "-" + str(feature.get_feature_end()) + "\n"
+        block += "\n"
+        return block
+
+    @staticmethod
+    def find_splice_pairs(features: list[SequenceFeature] | None = None) -> list[tuple[int, int]]:
+        """Return the donor and acceptor pairs that define a splicing event.
+
+        Each splice donor, a miscellaneous feature named "splice donor", is
+        paired with the splice acceptor, named "splice acceptor", that starts
+        after it and is closest to it. The pair is returned as the donor start
+        and the acceptor end, both one based and inclusive, so the interval
+        between them is the removed portion, as in the legacy routine.
+
+        The legacy code kept the closest acceptor from the previous donor when
+        a donor had no acceptor after it, so the donor was paired with the
+        wrong acceptor. Each donor is paired on its own here, and a donor with
+        no acceptor after it yields no pair. A pair whose acceptor end lies
+        before the donor start is not a valid removal and is skipped.
+
+        :param features: vector features, including the splice donor and
+            acceptor features.
+        :return: list of (donor start, acceptor end) pairs in donor order.
+        """
+        feature_list = features or []
+
+        def is_splice(feature: SequenceFeature, label: str) -> bool:
+            return feature.get_feature_type().lower() == "miscellaneous" and feature.get_feature_name().lower() == label
+
+        donors = sorted((f.get_feature_start(), f.get_feature_end()) for f in feature_list if is_splice(f, "splice donor"))
+        acceptors = sorted((f.get_feature_start(), f.get_feature_end()) for f in feature_list if is_splice(f, "splice acceptor"))
+
+        pairs = []
+        for donor_start, _donor_end in donors:
+            closest_end = None
+            closest_diff = None
+            for acceptor_start, acceptor_end in acceptors:
+                if acceptor_start > donor_start:
+                    diff = acceptor_start - donor_start
+                    if closest_diff is None or diff < closest_diff:
+                        closest_diff = diff
+                        closest_end = acceptor_end
+            if closest_end is not None and closest_end >= donor_start:
+                pairs.append((donor_start, closest_end))
+        return pairs
+
+    @staticmethod
+    def _map_splice_position(position: int, donor_start: int, removed: int) -> int:
+        """Map a position in the fused sequence back onto the original vector.
+
+        Positions before the removed interval are unchanged. Positions at or
+        after the donor start are shifted by the length of the removed interval.
+
+        :param position: one based position in the fused sequence.
+        :param donor_start: one based donor start of the removed interval.
+        :param removed: length of the removed interval.
+        :return: the one based position in the original vector.
+        """
+        return position if position < donor_start else position + removed
+
+    @staticmethod
+    def find_splice_orfs(sequence: str, features: list[SequenceFeature] | None = None) -> list[ProteinSequence]:
+        """Return the ORFs produced by each splicing event, in original coordinates.
+
+        For each donor and acceptor pair the interval between them is removed,
+        giving the fused sequence. The fused sequence is translated in three
+        forward frames and its reverse complement is translated in three
+        reverse frames. The coordinates of each ORF are mapped back onto the
+        original vector, by re-inserting the removed interval, so both ends of
+        an ORF are placed correctly, not only its end.
+
+        Reverse ORFs use the rule of the reverse frame report: the fused
+        reverse complement positions are converted with length minus end plus
+        one, then mapped back, and the start and stop are reported swapped.
+        Identical ORFs produced by different pairs are reported once.
+
+        :param sequence: DNA sequence of the vector.
+        :param features: vector features, including the splice donor and
+            acceptor features.
+        :return: list of ProteinSequence, each with the mapped coordinates and
+            its orientation.
+        """
+        seq = "".join((sequence or "").split()).upper()
+        results = []
+        seen = set()
+
+        for donor_start, acceptor_end in SequenceService.find_splice_pairs(features):
+            removed = acceptor_end - donor_start + 1
+            fused = seq[: donor_start - 1] + seq[acceptor_end:]
+
+            for frame in (1, 2, 3):
+                for orf in SequenceService.find_vector_ors(fused, frame):
+                    start = SequenceService._map_splice_position(orf.get_seq_start(), donor_start, removed)
+                    end = SequenceService._map_splice_position(orf.get_seq_end(), donor_start, removed)
+                    key = ("forward", frame, start, end)
+                    if key not in seen:
+                        seen.add(key)
+                        results.append(ProteinSequence(orf.get_sequence(), frame, start, end, orf.get_peptide_mass(), orientation="forward"))
+
+            reverse_fused = SequenceService.reverse_complement(fused).upper()
+            fused_length = len(fused)
+            for frame in (1, 2, 3):
+                for orf in SequenceService.find_vector_ors(reverse_fused, frame):
+                    low = fused_length - orf.get_seq_end() + 1
+                    high = fused_length - orf.get_seq_start() + 1
+                    low_original = SequenceService._map_splice_position(low, donor_start, removed)
+                    high_original = SequenceService._map_splice_position(high, donor_start, removed)
+                    key = ("reverse", frame, high_original, low_original)
+                    if key not in seen:
+                        seen.add(key)
+                        results.append(ProteinSequence(orf.get_sequence(), frame, high_original, low_original, orf.get_peptide_mass(), orientation="reverse"))
+
+        return results
+
+    @staticmethod
+    def find_splice_orf_report(
+        vector_id: str,
+        sequence: str,
+        features: list[SequenceFeature] | None = None,
+        first_orf_no: int = 1,
+    ) -> str:
+        """Return the report of ORFs produced by splicing events.
+
+        The legacy getSpliceORFs routine wrote a heading, then the forward and
+        reverse frames that contain ORFs of at least 100 residues, which were
+        not already in the ordinary frame report. The ORF numbers continued from
+        the ordinary report, so the first number is passed in.
+
+        Each frame section is headed once, where the legacy code repeated the
+        heading for every ORF in the frame.
+
+        :param vector_id: identifier of the vector; unused in the heading, kept
+            so the report signature matches the ordinary frame report.
+        :param sequence: DNA sequence of the vector.
+        :param features: vector features, including the splice donor and
+            acceptor features.
+        :param first_orf_no: number of the first ORF in this report.
+        :return: the text of the report, empty of ORFs when none are new.
+        """
+        spliced = SequenceService.find_splice_orfs(sequence, features)
+        ordinary = {orf.get_sequence() for orf in SequenceService.find_vector_frames(sequence)}
+        feature_list = features or []
+
+        content = "===============================================================\n"
+        content += "ORFs generated from potential splicing events:\n"
+        content += "===============================================================\n\n"
+        orf_no = first_orf_no
+
+        for orientation, heading in (("forward", "5'3'"), ("reverse", "3'5'")):
+            by_frame: dict[int, list[ProteinSequence]] = {}
+            for orf in spliced:
+                if orf.get_orientation() == orientation and len(orf.get_sequence()) >= 100 and orf.get_sequence() not in ordinary:
+                    by_frame.setdefault(orf.get_frame(), []).append(orf)
+
+            for frame_number in sorted(by_frame):
+                if frame_number != 1:
+                    content += "\n"
+                content += "******************************************************\n"
+                content += heading + " frame " + str(frame_number) + "\n"
+                content += "******************************************************\n"
+                for orf in by_frame[frame_number]:
+                    content += SequenceService._orf_report_block(orf_no, orf, feature_list)
+                    orf_no += 1
 
         return content
 

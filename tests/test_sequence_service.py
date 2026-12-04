@@ -940,3 +940,108 @@ def test_find_genbank_content_writes_cdna_taxonomy_name_as_cds():
     )
     assert "     CDS             10..16\n" in content
     assert " " * 21 + "/organism=Escherichia Coli\n" in content
+
+
+# ---------------------------------------------------------------------
+# Splice ORFs
+# ---------------------------------------------------------------------
+
+_SPLICE_INTRON = "GTCCCCAAAAAAAAAACCTTTTTTTTTTTAG"
+
+
+def _splice_vector() -> tuple[str, list[SequenceFeature]]:
+    """Return a vector whose unspliced frame stops early and whose spliced frame reads through.
+
+    The intron holds a stop codon in frame, so the unspliced sequence has no ORF
+    of 100 residues. Removing the intron joins two exons into one ORF of 112
+    residues including the stop codon, from nucleotide 1 to 367.
+    """
+    exon1 = "ATG" + "GCT" * 60
+    exon2 = "GCT" * 50 + "TAA"
+    sequence = exon1 + _SPLICE_INTRON + exon2
+    donor = len(exon1) + 1
+    acceptor_end = len(exon1) + len(_SPLICE_INTRON)
+    features = [
+        SequenceFeature("Miscellaneous", "splice donor", donor, donor + 1, "forward"),
+        SequenceFeature("Miscellaneous", "splice acceptor", acceptor_end - 1, acceptor_end, "forward"),
+    ]
+    return sequence, features
+
+
+def test_find_splice_pairs_pairs_each_donor_with_its_closest_following_acceptor():
+    """Each donor pairs with the nearest acceptor after it, by its end coordinate."""
+    features = [
+        SequenceFeature("Miscellaneous", "splice donor", 10, 11, "forward"),
+        SequenceFeature("Miscellaneous", "splice acceptor", 50, 60, "forward"),
+        SequenceFeature("Miscellaneous", "splice acceptor", 80, 90, "forward"),
+    ]
+    assert SequenceService.find_splice_pairs(features) == [(10, 60)]
+
+
+def test_find_splice_pairs_does_not_carry_an_acceptor_to_a_later_donor():
+    """A donor with no acceptor after it is not paired with the previous donor's acceptor."""
+    features = [
+        SequenceFeature("Miscellaneous", "splice donor", 10, 11, "forward"),
+        SequenceFeature("Miscellaneous", "splice donor", 200, 201, "forward"),
+        SequenceFeature("Miscellaneous", "splice acceptor", 50, 60, "forward"),
+    ]
+    assert SequenceService.find_splice_pairs(features) == [(10, 60)]
+
+
+def test_find_splice_orfs_joins_exons_across_the_removed_intron():
+    """The spliced ORF spans the original vector from nucleotide 1 to 367."""
+    sequence, features = _splice_vector()
+    forward = [orf for orf in SequenceService.find_splice_orfs(sequence, features) if orf.get_orientation() == "forward"]
+    assert len(forward) == 1
+    assert forward[0].get_frame() == 1
+    assert (forward[0].get_seq_start(), forward[0].get_seq_end()) == (1, 367)
+    assert len(forward[0].get_sequence()) == 112
+
+
+def test_find_splice_orfs_maps_a_start_after_the_splice_point():
+    """An ORF that starts in the downstream exon has its start shifted by the removed length."""
+    exon1 = "GCC"
+    exon2 = "ATG" + "GCT" * 100 + "TAA"
+    sequence = exon1 + _SPLICE_INTRON + exon2
+    donor = len(exon1) + 1
+    acceptor_end = len(exon1) + len(_SPLICE_INTRON)
+    features = [
+        SequenceFeature("Miscellaneous", "splice donor", donor, donor + 1, "forward"),
+        SequenceFeature("Miscellaneous", "splice acceptor", acceptor_end - 1, acceptor_end, "forward"),
+    ]
+    forward = [orf for orf in SequenceService.find_splice_orfs(sequence, features) if orf.get_orientation() == "forward"]
+    assert len(forward) == 1
+    assert forward[0].get_seq_start() == 35
+    assert sequence[34:37] == "ATG"
+    assert forward[0].get_seq_end() == len(sequence)
+
+
+def test_find_splice_orfs_reverse_uses_the_reverse_frame_rule():
+    """On the reverse strand the ORF reports the swapped start and stop of the reverse frame report."""
+    sequence, _ = _splice_vector()
+    length = len(sequence)
+    reverse_sequence = SequenceService.reverse_complement(sequence).upper()
+    # The intron lies at 184 to 214 on the forward strand, so on the reverse
+    # complement its donor starts at 154 and its acceptor ends at 184.
+    reverse_features = [
+        SequenceFeature("Miscellaneous", "splice donor", length - 214 + 1, length - 214 + 2, "forward"),
+        SequenceFeature("Miscellaneous", "splice acceptor", length - 184, length - 184 + 1, "forward"),
+    ]
+    reverse = [orf for orf in SequenceService.find_splice_orfs(reverse_sequence, reverse_features) if orf.get_orientation() == "reverse"]
+    assert len(reverse) == 1
+    assert (reverse[0].get_seq_start(), reverse[0].get_seq_end()) == (367, 1)
+
+
+def test_find_splice_orf_report_writes_one_heading_and_numbers_from_first_orf():
+    """The splice report has a single heading and numbers its ORFs from the given value."""
+    sequence, features = _splice_vector()
+    report = SequenceService.find_splice_orf_report("V1", sequence, features, first_orf_no=5)
+    assert report.startswith("===============================================================\nORFs generated from potential splicing events:\n")
+    assert report.count("5'3' frame 1\n") == 1
+    assert "ORF no. 5\n======================\nStart position = 1\nStop position = 367\nLength: 112 aa\n" in report
+
+
+def test_find_splice_orfs_without_splice_features_returns_nothing():
+    """A vector without donor and acceptor features has no splicing events."""
+    assert SequenceService.find_splice_orfs("ATG" + "GCT" * 120 + "TAA") == []
+    assert SequenceService.find_splice_orf_report("V1", "ATG" + "GCT" * 120 + "TAA").count("ORF no.") == 0

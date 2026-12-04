@@ -24,7 +24,7 @@ conventions and limitations below were established by a validity review
 | Translation, longest ORF across frames | Ported | Single regression case |
 | Peptide mass | Ported; rejects non-amino-acid characters | Biopython, agreement within 0.0005 kDa |
 | RNA molecular weight | Not ported | — |
-| ORF scanning (`findVectorORFs`) | Ported | Regression tests; reverse-frame report and overlap labels ported. |
+| ORF scanning (`findVectorORFs`) | Ported | Regression tests; reverse-frame report, overlap labels, and splice ORFs ported. |
 | Restriction analysis | Ported; linear and circular maps | Biopython `Bio.Restriction`; regression and cross-check tests. |
 | Sequence features and annotations | Ported (model and feature types); storage and scoping pending | Unit tests. |
 | Vector construction, primer mapping, export | Partial; vector sequence assembly, insert/cDNA translation, oligo map, sequencing primer mapping, and the GenBank and FASTA export content are ported | Unit tests. |
@@ -293,6 +293,19 @@ From the checklist in the formal plan, section 13:
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **Splice ORFs.** `find_splice_orfs` and `find_splice_orf_report` port the
+  legacy `getSpliceORFs` routine. Each splice donor is paired with the nearest
+  acceptor after it, the interval between them is removed, and the fused
+  sequence is translated in both orientations. ORF coordinates are mapped back
+  onto the original vector by re-inserting the removed interval, and reverse
+  ORFs use the same rule as the reverse frame report. Three legacy defects were
+  not carried over: a donor with no following acceptor was paired with the
+  previous donor's acceptor; only the end of a spliced ORF was remapped, so an
+  ORF that started downstream of the splice had a wrong start; and the section
+  heading was repeated for each ORF. Tests use a constructed donor and acceptor
+  pair with hand-derived coordinates. The legacy code cannot be run here
+  (Python 2 with MySQLdb), so this is not a parity run.
 
 - **Open reading frame report and overlap labels.** `find_vector_frames_report`
   ports the legacy `getAllFrames` report: forward and reverse frame sections,
