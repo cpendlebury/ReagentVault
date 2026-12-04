@@ -1079,3 +1079,44 @@ def test_find_restriction_analysis_text_has_legacy_header_and_enzyme_lines():
     text = SequenceService.find_restriction_analysis_text("V1", "GAATTCAAAAAAAAGAATTCC")
     assert text.startswith("==============================================\nRestriction analysis for V1\n")
     assert re.search(r"^EcoRI\s+:\s+\d", text, re.MULTILINE)
+
+
+_ANALYSIS_SEQUENCE = "GAATTCAAAAAAAAGAATTCCAAAGGATCCAAAAAAAAAAAAAA"
+
+
+def _listed_cut_counts(text: str) -> dict[str, int]:
+    """Return the number of cut positions listed for each enzyme in a restriction analysis text."""
+    counts = {}
+    for name, positions in re.findall(r"^(\w+)\s*:\s*([\d, ]*)\.?$", text, re.MULTILINE):
+        counts[name] = len([p for p in positions.replace(".", "").split(",") if p.strip()])
+    return counts
+
+
+def test_find_restriction_analysis_text_default_lists_enzymes_with_any_cut_count():
+    """Without max_cuts the analysis lists both single and double cutters, as the legacy routine did."""
+    text = SequenceService.find_restriction_analysis_text("V1", _ANALYSIS_SEQUENCE)
+    counts = _listed_cut_counts(text)
+    assert counts["EcoRI"] == 2
+    assert counts["BamHI"] == 1
+
+
+def test_find_restriction_analysis_text_max_cuts_drops_frequent_cutters():
+    """With max_cuts of one, an enzyme that cuts twice is not listed and every listed enzyme cuts once."""
+    text = SequenceService.find_restriction_analysis_text("V1", _ANALYSIS_SEQUENCE, max_cuts=1)
+    counts = _listed_cut_counts(text)
+    assert "EcoRI" not in counts
+    assert counts["BamHI"] == 1
+    assert all(count == 1 for count in counts.values())
+
+
+def test_find_restriction_analysis_text_max_cuts_drops_non_cutting_enzymes():
+    """A capped analysis lists no enzyme that does not cut the sequence."""
+    text = SequenceService.find_restriction_analysis_text("V1", _ANALYSIS_SEQUENCE, max_cuts=5)
+    assert "EcoRV" not in _listed_cut_counts(text)
+    assert all(count >= 1 for count in _listed_cut_counts(text).values())
+
+
+def test_find_restriction_analysis_text_rejects_max_cuts_below_one():
+    """A cap below one is refused rather than returning an empty listing."""
+    with pytest.raises(ValueError):
+        SequenceService.find_restriction_analysis_text("V1", _ANALYSIS_SEQUENCE, max_cuts=0)

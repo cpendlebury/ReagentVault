@@ -294,6 +294,14 @@ From the checklist in the formal plan, section 13:
 
 ## Change log
 
+- **Optional cut cap for the full restriction analysis.**
+  `find_restriction_analysis_text` takes `max_cuts`, default `None`. When it is
+  given, the listing keeps the enzymes that cut at least once and at most
+  `max_cuts` times, and drops enzymes that do not cut. `None` keeps the full
+  listing of the legacy routine. The cap was a proposal in a legacy comment,
+  and its purpose is to keep frequent cutters, which fragment the molecule,
+  out of the map. A value below one is refused.
+
 - **Restriction map output.** `find_restriction_map_report` ports the band
   report of the legacy `rMap_specific` routine: the reagent header, the sorted
   band sizes of the circular digest, and a blank line. `find_restriction_analysis_text`

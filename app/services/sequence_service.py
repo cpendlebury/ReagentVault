@@ -1539,7 +1539,7 @@ class SequenceService:
         return report
 
     @staticmethod
-    def find_restriction_analysis_text(reagent_id: str, sequence: str) -> str:
+    def find_restriction_analysis_text(reagent_id: str, sequence: str, max_cuts: int | None = None) -> str:
         """Return the full restriction analysis of a linear sequence as text.
 
         The legacy rMap_full routine ran Biopython's full analysis over every
@@ -1548,21 +1548,34 @@ class SequenceService:
         it, so the analysis was never saved. This routine returns the same
         text, and the header and the print_that layout come from Biopython.
 
-        The legacy comment proposed listing only enzymes with at most three cut
-        sites. That was never implemented, so every enzyme that cuts is listed.
+        A legacy comment proposed a cap: list only the enzymes that cut at most
+        three times, so the map is not filled with frequent cutters. Enzymes
+        that cut many times fragment the molecule and are of little use for
+        cloning. The proposal was never implemented. Here it is an option.
+        When max_cuts is given, the listing keeps the enzymes that cut at least
+        once and at most max_cuts times, and drops the enzymes that do not cut.
+        When it is None, every enzyme is listed, as the legacy routine did.
 
         :param reagent_id: identifier of the reagent, used in the header.
         :param sequence: DNA sequence, analysed as linear.
+        :param max_cuts: largest number of cut sites an enzyme may have to be
+            listed, or None to list every enzyme.
         :return: the text of the analysis, as Biopython prints it.
+        :failure: raises ValueError when max_cuts is below one.
         """
+        if max_cuts is not None and max_cuts < 1:
+            raise ValueError("max_cuts must be at least 1 when it is given.")
         header = "==============================================\n"
         header += "Restriction analysis for " + reagent_id + "\n"
         header += "==============================================\n"
         formatted = SequenceService._restriction_formatted(sequence, linear=True)
         analysis = Analysis(_ALL_ENZYMES_BATCH, formatted, linear=True)
+        selection = None
+        if max_cuts is not None:
+            selection = {enzyme: sites for enzyme, sites in analysis.full().items() if 1 <= len(sites) <= max_cuts}
         buffer = io.StringIO()
         with redirect_stdout(buffer):
-            analysis.print_that(title=header + "\n\n")
+            analysis.print_that(selection, title=header + "\n\n")
         return buffer.getvalue()
 
     @staticmethod
