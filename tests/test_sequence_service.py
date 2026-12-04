@@ -18,6 +18,7 @@ from app.services.sequence_service import (
     DNA_FEATURE_TYPES,
     _LOXP_SEQUENCE as _LOXP,
     _TRIPHLET_TABLE as _CODON_TABLE,
+    _feature_overlap_label,
     PROTEIN_FEATURE_TYPES,
     RNA_FEATURE_TYPES,
     SequenceFeature,
@@ -865,3 +866,77 @@ def test_find_insert_cdna_refuses_start_below_one():
     """A cDNA start of zero with a positive end is refused rather than sliced from the end."""
     with pytest.raises(ValueError):
         SequenceService.find_insert_cdna("GGGGATGAAATAACCCC", 0, 5)
+
+
+# ---------------------------------------------------------------------
+# Open reading frame report and overlap labels
+# ---------------------------------------------------------------------
+
+
+def _report_sequence() -> tuple[str, str]:
+    """Return a vector with a forward ORF, a spacer, and the reverse complement ORF."""
+    orf = "ATG" + "GCT" * 100 + "TAA"
+    return orf + "A" * 10 + SequenceService.reverse_complement(orf).upper(), orf
+
+
+def test_find_vector_frames_report_lists_forward_and_reverse_orfs():
+    """The report has a forward and a reverse frame section with numbered ORFs."""
+    sequence, _ = _report_sequence()
+    report = SequenceService.find_vector_frames_report("V1", sequence)
+    assert report.startswith("\nOpen Reading Frames for V1\n")
+    assert "5'3' frame 1\n" in report
+    assert "3'5' frame 1\n" in report
+    assert "ORF no. 1\n======================\nStart position = 1\nStop position = 306\n" in report
+    assert "ORF no. 2\n======================\nStart position = 622\nStop position = 317\n" in report
+    assert "Length: 102 aa\n" in report
+
+
+def test_find_vector_frames_report_lists_overlapping_features_by_label():
+    """Overlapping features are listed with their overlap labels and coordinates."""
+    sequence, _ = _report_sequence()
+    features = [
+        SequenceFeature("Promoter", "lacO1", 1, 6, "forward"),
+        SequenceFeature("PolyA Tail", "SV40", 20, 30, "forward"),
+        SequenceFeature("cDNA", "ins", 1, 306, "forward"),
+        SequenceFeature("Promoter", "far", 400, 410, "forward"),
+    ]
+    report = SequenceService.find_vector_frames_report("V1", sequence, features)
+    assert "Overlapping features:\n---------------------\nLaco1 promoter: 1-6\nSv40 polyA: 20-30\ncDNA: 1-306\n" in report
+    forward_part, reverse_part = report.split("3'5' frame 1")
+    assert "Far promoter" not in forward_part
+    assert "Far promoter: 400-410\n" in reverse_part
+
+
+def test_find_vector_frames_report_writes_legacy_molecular_weight_text():
+    """The molecular weight is written with twelve significant digits, as in the legacy report."""
+    sequence, _ = _report_sequence()
+    report = SequenceService.find_vector_frames_report("V1", sequence)
+    assert "Molecular Weight: 7.25719 kDa\n" in report
+
+
+def test_feature_overlap_label_uses_taxonomy_names():
+    """The taxonomy names carry the labels that the legacy comparisons never matched."""
+    assert _feature_overlap_label("cDNA", "ins") == "cDNA"
+    assert _feature_overlap_label("cDNA Insert", "ins") == "cDNA"
+    assert _feature_overlap_label("PolyA Tail", "sv40") == "Sv40 polyA"
+    assert _feature_overlap_label("Origin of Replication", "pUC") == "Puc ori."
+    assert _feature_overlap_label("Tag", "his") == "His tag"
+    assert _feature_overlap_label("Selectable Marker", "amp") == "Amp"
+
+
+def test_find_genbank_content_writes_cdna_taxonomy_name_as_cds():
+    """A cDNA feature stored under the taxonomy name is written as the insert CDS."""
+    content = SequenceService.find_genbank_content(
+        vector_name="V123",
+        vector_sequence="ATGCATGCATGCATGC",
+        vector_type="plasmid",
+        vector_description="d",
+        vector_comments="",
+        vector_source="s",
+        accession="AB1",
+        features=[SequenceFeature("cDNA", "MyInsert", 10, 16, "forward", "", "PEPTIDE")],
+        organism="escherichia coli",
+        insert_name="MyInsert",
+    )
+    assert "     CDS             10..16\n" in content
+    assert " " * 21 + "/organism=Escherichia Coli\n" in content

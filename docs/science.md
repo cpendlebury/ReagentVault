@@ -24,7 +24,7 @@ conventions and limitations below were established by a validity review
 | Translation, longest ORF across frames | Ported | Single regression case |
 | Peptide mass | Ported; rejects non-amino-acid characters | Biopython, agreement within 0.0005 kDa |
 | RNA molecular weight | Not ported | — |
-| ORF scanning (`findVectorORFs`) | Ported | Two regression tests. |
+| ORF scanning (`findVectorORFs`) | Ported | Regression tests; reverse-frame report and overlap labels ported. |
 | Restriction analysis | Ported; linear and circular maps | Biopython `Bio.Restriction`; regression and cross-check tests. |
 | Sequence features and annotations | Ported (model and feature types); storage and scoping pending | Unit tests. |
 | Vector construction, primer mapping, export | Partial; vector sequence assembly, insert/cDNA translation, oligo map, sequencing primer mapping, and the GenBank and FASTA export content are ported | Unit tests. |
@@ -293,6 +293,17 @@ From the checklist in the formal plan, section 13:
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **Open reading frame report and overlap labels.** `find_vector_frames_report`
+  ports the legacy `getAllFrames` report: forward and reverse frame sections,
+  numbered ORFs of at least 100 residues, start and stop positions (reverse
+  ORFs swapped, as in the legacy report), length, molecular weight, sequence,
+  and overlapping features. Molecular weight is written with twelve significant
+  digits, as the legacy Python 2 output did. Overlap labels now use the feature
+  taxonomy names. The legacy comparisons used `cdna insert`, `polya`, `origin`,
+  and `tag type`, which the taxonomy never produces, so those labels silently
+  fell back to the feature name. The same fix applies to the primer map labels
+  and to the GenBank cDNA check. Splice ORFs and the map drawing are not ported.
 
 - **Reading frame defect fixes.** Corrected the translation and ORF scan
   defects found in review, which the legacy code shared.

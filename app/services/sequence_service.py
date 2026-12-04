@@ -469,6 +469,70 @@ def _codon_residue(codon: str) -> str | None:
     return _TRIPHLET_TABLE.get(codon, "X")
 
 
+def _legacy_float_text(value: float) -> str:
+    """Format a float the way the legacy Python 2 str() did.
+
+    Python 2 printed a float with twelve significant digits and kept a
+    trailing ".0" on whole numbers, so that report values match the legacy
+    text rather than Python 3's shortest repr.
+
+    :param value: float to format.
+    :return: the legacy style text of the value.
+    """
+    text = "%.12g" % value
+    if not any(char in text for char in ".eEn"):
+        text += ".0"
+    return text
+
+
+def _is_cdna_feature(feature_type: str) -> bool:
+    """Return True when a feature type names the cDNA insert.
+
+    The taxonomy calls the feature "cDNA". The legacy code compared against
+    "cdna insert", a name the taxonomy never uses, so the cDNA was never
+    recognized. Both names are accepted here.
+
+    :param feature_type: feature type as stored, in any case.
+    :return: True for "cDNA" or "cDNA Insert", in any case.
+    """
+    return (feature_type or "").lower() in ("cdna", "cdna insert")
+
+
+def _feature_overlap_label(feature_type: str, feature_name: str) -> str:
+    """Return the label a feature carries in a vector overlap listing.
+
+    The labels follow the legacy overlap listings. The legacy code compared
+    against "polya" and "origin", which the taxonomy never uses, so polyA and
+    origin features were labelled by name alone. The taxonomy names are used
+    here.
+
+    :param feature_type: feature type from the DNA feature taxonomy.
+    :param feature_name: feature value, for example "lacO1".
+    :return: the display label, such as "Laco1 promoter" or "Ampicillin tag".
+    """
+    kind = (feature_type or "").lower()
+    name = (feature_name or "").title()
+    if _is_cdna_feature(kind):
+        return "cDNA"
+    if kind == "promoter":
+        return name + " promoter"
+    if kind in ("5' cloning site", "3' cloning site"):
+        return name + " cloning site"
+    if kind == "restriction site":
+        return name + " restriction site"
+    if kind == "intron":
+        return name + " intron"
+    if kind == "polya tail":
+        return name + " polyA"
+    if kind == "origin of replication":
+        return name + " ori."
+    if kind == "tag":
+        return name + " tag"
+    if kind == "transcription terminator":
+        return name + " tscn. ter."
+    return name
+
+
 class SequenceService:
     """Computes sequence properties for reagents and vectors."""
 
@@ -1018,6 +1082,75 @@ class SequenceService:
 
         return results
 
+    @staticmethod
+    def find_vector_frames_report(
+        vector_id: str,
+        sequence: str,
+        features: list[SequenceFeature] | None = None,
+    ) -> str:
+        """Return the open reading frame report of a vector.
+
+        The legacy getAllFrames routine wrote the report for a vector: a
+        heading, then each forward frame and each reverse frame in turn, and
+        for every ORF of at least 100 residues its ORF number, start and stop
+        positions, length, molecular weight, sequence, and the features that
+        overlap it. Reverse frames carry the swapped start and stop coordinates
+        of the reverse orientation, as in the legacy report.
+
+        Overlap uses the interval test on the normalized coordinates of the
+        ORF and the feature. ORF numbers count from one across both
+        orientations, as the legacy routine did.
+
+        :param vector_id: identifier of the vector, used in the heading.
+        :param sequence: DNA sequence of the vector.
+        :param features: features of the vector that an ORF may overlap.
+        :return: the text of the report.
+        """
+        frames = SequenceService.find_vector_frames(sequence)
+        feature_list = features or []
+        content = "\nOpen Reading Frames for " + vector_id + "\n"
+        content += "======================================================\n\n"
+        orf_no = 1
+
+        for orientation, heading in (("forward", "5'3'"), ("reverse", "3'5'")):
+            by_frame: dict[int, list[ProteinSequence]] = {}
+            for orf in frames:
+                if orf.get_orientation() == orientation:
+                    by_frame.setdefault(orf.get_frame(), []).append(orf)
+
+            for frame_number in sorted(by_frame):
+                if frame_number != 1:
+                    content += "\n"
+                content += "******************************************************\n"
+                content += heading + " frame " + str(frame_number) + "\n"
+                content += "******************************************************\n"
+
+                for orf in by_frame[frame_number]:
+                    orf_seq = orf.get_sequence()
+                    if len(orf_seq) >= 100:
+                        orf_low, orf_high = sorted((orf.get_seq_start(), orf.get_seq_end()))
+                        content += "\nORF no. " + str(orf_no) + "\n======================\n"
+                        content += "Start position = " + str(orf.get_seq_start()) + "\n"
+                        content += "Stop position = " + str(orf.get_seq_end()) + "\n"
+                        content += "Length: " + str(len(orf_seq)) + " aa\n"
+                        content += "Molecular Weight: " + _legacy_float_text(orf.get_peptide_mass()) + " kDa\n\n"
+                        content += orf_seq
+                        content += "\n\nOverlapping features:\n---------------------\n"
+
+                        for feature in feature_list:
+                            feature_low, feature_high = sorted((feature.get_feature_start(), feature.get_feature_end()))
+                            if feature_low <= orf_high and feature_high >= orf_low:
+                                label = _feature_overlap_label(feature.get_feature_type(), feature.get_feature_name())
+                                content += label + ": " + str(feature.get_feature_start()) + "-" + str(feature.get_feature_end()) + "\n"
+
+                        content += "\n"
+                    orf_no += 1
+
+            if orientation == "forward":
+                content += "\n"
+
+        return content
+
     # ------------------------------------------------------------------
     # Vector sequence assembly
     # ------------------------------------------------------------------
@@ -1412,7 +1545,7 @@ class SequenceService:
                 fColor = colors.get(fType)
                 textColor = fColor
 
-            if fType == "cdna insert":
+            if _is_cdna_feature(fType):
                 fValue = "cDNA Insert"
             elif fType == "promoter":
                 fValue = fValue + " " + fType
@@ -1728,27 +1861,7 @@ class SequenceService:
                         tmp_fStart = f_tmp.get_feature_start()
                         tmp_fEnd = f_tmp.get_feature_end()
 
-                        if f_tmp.get_feature_type().lower() == "cdna insert":
-                            label = "cDNA"
-                        elif f_tmp.get_feature_type().lower() == "promoter":
-                            label = f_tmp.get_feature_name().title() + " promoter"
-                        elif f_tmp.get_feature_type().lower() == "5' cloning site" or f_tmp.get_feature_type().lower() == "3' cloning site":
-                            label = f_tmp.get_feature_name().title() + " cloning site"
-                        elif f_tmp.get_feature_type().lower() == "restriction site":
-                            label = f_tmp.get_feature_name().title() + " restriction site"
-                        elif f_tmp.get_feature_type().lower() == "intron":
-                            label = f_tmp.get_feature_name().title() + " intron"
-                        elif f_tmp.get_feature_type().lower() == "polya":
-                            label = f_tmp.get_feature_name().title() + " polyA"
-                        elif f_tmp.get_feature_type().lower() == "origin":
-                            label = f_tmp.get_feature_name().title() + " ori."
-                        elif f_tmp.get_feature_type().lower() == "tag type":
-                            label = f_tmp.get_feature_name().title() + " tag"
-                        elif f_tmp.get_feature_type().lower() == "transcription terminator":
-                            label = f_tmp.get_feature_name().title() + " tscn. ter."
-                        else:
-                            label = f_tmp.get_feature_name().title()
-
+                        label = _feature_overlap_label(f_tmp.get_feature_type(), f_tmp.get_feature_name())
                         content += label + ": " + str(tmp_fStart) + "-" + str(tmp_fEnd) + "\n"
 
         content += "\n--------------------------------------------------\n\nNOTE: Only Oligos in OpenFreezer whose protocol is 'sequencing' and whose sequence is an exact match to the vector are reported.\n"
@@ -1830,7 +1943,7 @@ class SequenceService:
 
             fTypeLower = (fType or "").lower()
 
-            if fTypeLower == "cdna insert":
+            if _is_cdna_feature(fTypeLower):
                 if fEnd > 0:
                     cdna_start = fStart
                     cdna_end = fEnd
