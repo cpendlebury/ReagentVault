@@ -590,14 +590,14 @@ def test_find_genbank_content_builds_header_and_origin():
         features=[],
     )
     assert "LOCUS       V123      16 bp    DNA   CIRCULAR        " in content
-    assert "DEFINITION  plasmid&#44; My plasmid\n" in content
+    assert "DEFINITION  plasmid, My plasmid\n" in content
     assert "ACCESSION   AB123456\n" in content
-    assert "KEYWORDS    \n" in content
-    assert "SOURCE      \n" in content
-    assert "  ORGANISM  \n" in content
-    assert "REFERENCE   1 - 16 (bases 1 to 16)\n" in content
+    assert "KEYWORDS    .\n" in content
+    assert "SOURCE      .\n" in content
+    assert "  ORGANISM  .\n" in content
+    assert "REFERENCE   1  (bases 1 to 16)\n" in content
     assert "  AUTHORS   Addgene\n" in content
-    assert "  JOURNAL   \n" in content
+    assert "  JOURNAL   Unpublished\n" in content
     assert "COMMENT     Some comments\n" in content
     assert "FEATURES             Location/Qualifiers\n" in content
     assert "     source          1..16\n" in content
@@ -647,7 +647,7 @@ def test_find_genbank_content_writes_promoter_feature():
         accession="AB123456",
         features=[SequenceFeature("Promoter", "lacO1", 5, 9, "forward", "", "")],
     )
-    assert ("     promoter        " + str(5) + ".." + str(9) + ")\n") in forward
+    assert ("     promoter        " + str(5) + ".." + str(9) + "\n") in forward
 
     reverse = SequenceService.find_genbank_content(
         vector_name="V123",
@@ -662,25 +662,66 @@ def test_find_genbank_content_writes_promoter_feature():
     assert ("     promoter        complement(" + str(5) + ".." + str(9) + ")\n") in reverse
 
 
+def test_find_genbank_content_parses_with_biopython():
+    """The GenBank export parses back to the same sequence and features, without warnings."""
+    import warnings
+    from io import StringIO
+
+    from Bio import SeqIO
+
+    sequence = "ATGC" * 40
+    content = SequenceService.find_genbank_content(
+        vector_name="V123",
+        vector_sequence=sequence,
+        vector_type="plasmid",
+        vector_description="My plasmid",
+        vector_comments="",
+        vector_source="Addgene",
+        accession="AB123456",
+        features=[
+            SequenceFeature("Promoter", "lacO1", 2, 5, "forward", "", ""),
+            SequenceFeature("Intron", "intron1", 20, 40, "reverse", "", ""),
+        ],
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        record = SeqIO.read(StringIO(content), "genbank")
+    assert str(record.seq) == sequence
+    assert [feature.type for feature in record.features] == ["source", "promoter", "intron"]
+
+
+def test_find_fasta_content_parses_with_biopython():
+    """The FASTA export parses back to the same identifier and sequence."""
+    from io import StringIO
+
+    from Bio import SeqIO
+
+    content = SequenceService.find_fasta_content("DNA", "V123", "MyInsert", "ATGC ATGC ATGC")
+    records = list(SeqIO.parse(StringIO(content), "fasta"))
+    assert len(records) == 1
+    assert records[0].id == "V123:"
+    assert str(records[0].seq) == "ATGCATGCATGC"
+
+
 def test_find_fasta_content_builds_dna_content():
     """The DNA FASTA content names the sequence length and the sequence body."""
     content = SequenceService.find_fasta_content("DNA", "V123", "MyInsert", "ATGCATGCATGCATGC")
-    assert content == ">V123: MyInsert; length 16" + "\\r" + "ATGCATGCATGCATGC" + "\\r"
+    assert content == ">V123: MyInsert; length 16\nATGCATGCATGCATGC\n"
 
     spaced = SequenceService.find_fasta_content("DNA", "V124", "MyInsert", "ATGC ATGC ATGC")
-    assert spaced == ">V124: MyInsert; length 12" + "\\r" + "ATGC ATGC ATGC" + "\\r"
+    assert spaced == ">V124: MyInsert; length 12\nATGCATGCATGC\n"
 
 
 def test_find_fasta_content_builds_protein_content():
     """The protein FASTA content names the translation window of the longest ORF."""
     content = SequenceService.find_fasta_content("Protein", "V123", "MyInsert", "MK*", 5, 13)
-    assert content == ">V123: MyInsert; length 3 (translation of the longest ORF at nt 5-13)" + "\\r" + "MK*" + "\\r"
+    assert content == ">V123: MyInsert; length 3 (translation of the longest ORF at nt 5-13)\nMK*\n"
 
 
 def test_find_fasta_content_builds_rna_content():
     """The RNA FASTA content names the sequence length and the trimmed sequence."""
     content = SequenceService.find_fasta_content("RNA", "V123", "MyInsert", "AUGGCUAUGGCU")
-    assert content == ">V123: MyInsert; length 12" + "\\r" + "AUGGCUAUGGCU" + "\\r"
+    assert content == ">V123: MyInsert; length 12\nAUGGCUAUGGCU\n"
 
 
 # ---------------------------------------------------------------------

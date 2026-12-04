@@ -1769,18 +1769,19 @@ class SequenceService:
         """
         seq = "".join((vector_sequence or "").split()).upper()
         seq_length = len(seq)
-        locus_date = date.today().strftime("%d-%m-%Y")
+        # The GenBank date is day, upper case three letter month, and year.
+        locus_date = date.today().strftime("%d-%b-%Y").upper()
 
         gbk_content = ""
         gbk_content += "LOCUS       " + vector_name + "      " + str(seq_length) + " bp    DNA   CIRCULAR        " + locus_date + "\n"
-        gbk_content += "DEFINITION  " + vector_type + "&#44; " + vector_description + "\n"
+        gbk_content += "DEFINITION  " + vector_type + ", " + vector_description + "\n"
         gbk_content += "ACCESSION   " + accession + "\n"
-        gbk_content += "KEYWORDS    \n"
-        gbk_content += "SOURCE      \n"
-        gbk_content += "  ORGANISM  \n"
-        gbk_content += "REFERENCE   1 - " + str(seq_length) + " (bases 1 to " + str(seq_length) + ")\n"
+        gbk_content += "KEYWORDS    .\n"
+        gbk_content += "SOURCE      .\n"
+        gbk_content += "  ORGANISM  .\n"
+        gbk_content += "REFERENCE   1  (bases 1 to " + str(seq_length) + ")\n"
         gbk_content += "  AUTHORS   " + vector_source + "\n"
-        gbk_content += "  JOURNAL   \n"
+        gbk_content += "  JOURNAL   Unpublished\n"
         gbk_content += "COMMENT     " + vector_comments + "\n"
         gbk_content += "FEATURES             Location/Qualifiers\n"
         gbk_content += "     source          1.." + str(seq_length) + "\n"
@@ -1843,9 +1844,7 @@ class SequenceService:
                 if fDir == "reverse":
                     gbk_content += "     promoter        complement(" + str(fStart) + ".." + str(fEnd) + ")\n"
                 else:
-                    # Known legacy defect: the forward promoter line ends with
-                    # a stray closing parenthesis.
-                    gbk_content += "     promoter        " + str(fStart) + ".." + str(fEnd) + ")\n"
+                    gbk_content += "     promoter        " + str(fStart) + ".." + str(fEnd) + "\n"
                 gbk_content += " " * 21 + "/note=" + fType + "\n"
                 gbk_content += " " * 21 + "/gene=" + fVal + "\n"
                 gbk_content += " " * 21 + "/SECDrawas=Region\n"
@@ -1854,9 +1853,7 @@ class SequenceService:
                 if fDir == "reverse":
                     gbk_content += "     polyA_signal    complement(" + str(fStart) + ".." + str(fEnd) + ")\n"
                 else:
-                    # Known legacy defect: the forward polyA signal line ends
-                    # with a stray closing parenthesis.
-                    gbk_content += "     polyA_signal    " + str(fStart) + ".." + str(fEnd) + ")\n"
+                    gbk_content += "     polyA_signal    " + str(fStart) + ".." + str(fEnd) + "\n"
                 gbk_content += " " * 21 + "/note=" + fType + "\n"
                 gbk_content += " " * 21 + "/gene=" + fVal + "\n"
                 gbk_content += " " * 21 + "/SECDrawas=Region\n"
@@ -1865,9 +1862,7 @@ class SequenceService:
                 if fDir == "reverse":
                     gbk_content += "     rep_origin      complement(" + str(fStart) + ".." + str(fEnd) + ")\n"
                 else:
-                    # Known legacy defect: the forward origin line ends with a
-                    # stray closing parenthesis.
-                    gbk_content += "     rep_origin      " + str(fStart) + ".." + str(fEnd) + ")\n"
+                    gbk_content += "     rep_origin      " + str(fStart) + ".." + str(fEnd) + "\n"
                 gbk_content += " " * 21 + "/note=" + fType + "\n"
                 gbk_content += " " * 21 + "/gene=" + fVal + "\n"
                 gbk_content += " " * 21 + "/SECDrawas=Region\n"
@@ -1876,9 +1871,7 @@ class SequenceService:
                 if fDir == "reverse":
                     gbk_content += "     intron          complement(" + str(fStart) + ".." + str(fEnd) + ")\n"
                 else:
-                    # Known legacy defect: the forward intron line ends with a
-                    # stray closing parenthesis.
-                    gbk_content += "     intron          " + str(fStart) + ".." + str(fEnd) + ")\n"
+                    gbk_content += "     intron          " + str(fStart) + ".." + str(fEnd) + "\n"
                 gbk_content += " " * 21 + "/note=" + fType + "\n"
                 gbk_content += " " * 21 + "/gene=" + fVal + "\n"
                 gbk_content += " " * 21 + "/SECDrawas=Region\n"
@@ -1897,7 +1890,8 @@ class SequenceService:
         tokens = chunks + [""]
         for i in range(len(tokens)):
             if i % 6 == 0:
-                gbk_content += "\n"
+                if i > 0:
+                    gbk_content += "\n"
                 num_spaces = 10 - len(str(i * 10 + 1))
                 gbk_content += " " * (num_spaces - 1) + str(i * 10 + 1) + " "
             gbk_content += tokens[i] + " "
@@ -1934,25 +1928,26 @@ class SequenceService:
             unknown export type.
         """
         kind = (export_type or "").lower()
-        fasta_content = ""
+        header = ""
+        body = ""
 
         if kind == "dna":
-            seq = sequence or ""
-            seq_length = len((seq or "").strip().replace(" ", ""))
-            fasta_content += ">" + identifier + ": " + name + "; length " + str(seq_length) + "\\r" + seq + "\\r"
+            body = "".join((sequence or "").split())
+            header = ">" + identifier + ": " + name + "; length " + str(len(body))
         elif kind == "protein":
-            prot_seq = sequence or ""
-            prot_length = len((prot_seq or "").strip())
+            body = (sequence or "").strip()
             window = " (translation of the longest ORF at nt " + str(orf_start) + "-" + str(orf_end) + ")"
-            fasta_content += ">" + identifier + ": " + name + "; length " + str(prot_length) + window + "\\r" + prot_seq + "\\r"
+            header = ">" + identifier + ": " + name + "; length " + str(len(body)) + window
         elif kind == "rna":
-            rna_seq = (sequence or "").strip()
-            rna_length = len(rna_seq.replace(" ", ""))
-            fasta_content += ">" + identifier + ": " + name + "; length " + str(rna_length) + "\\r" + rna_seq + "\\r"
+            body = "".join((sequence or "").split())
+            header = ">" + identifier + ": " + name + "; length " + str(len(body))
 
-        # Known legacy defect: the FASTA line separators were emitted as the
-        # two character sequence backslash-r because the legacy code used PHP
-        # single quoted strings, which do not interpolate escape sequences. The
-        # behaviour is kept until fixed.
+        if not header:
+            return ""
 
-        return fasta_content
+        # The legacy code wrote the separators as the two characters backslash
+        # and r, because PHP single quoted strings do not expand escape
+        # sequences, so FASTA readers saw one line with no sequence. Line feeds
+        # are written instead, and whitespace is removed from the body, because
+        # FASTA bodies cannot contain spaces.
+        return header + "\n" + body + "\n"

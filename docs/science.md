@@ -259,11 +259,18 @@ map content is covered by regression tests over hand computed primer blocks.
 
 The GenBank export content is covered by regression tests over the vector
 header, the cDNA insert feature qualifiers, and the promoter feature, and the
-origin lines are pinned against the hand computed sequence chunks.
+origin lines are pinned against the hand computed sequence chunks. A Biopython
+GenBank parse of the export must return the same sequence, with no parser
+warnings.
 
 The FASTA export content is covered by regression tests over the DNA, protein,
 and RNA sequence exports, with the sequence length and the translation window
-pinned against hand computed values.
+pinned against hand computed values. A Biopython FASTA parse must return the
+same identifier and sequence.
+
+Export validity is a separate check from parity. The legacy output contained
+defects that made the files invalid (see the change log), and those were
+corrected rather than reproduced.
 
 ## Remaining scientific work
 
@@ -281,6 +288,20 @@ From the checklist in the formal plan, section 13:
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **Export validity fixes.** Corrected the legacy output defects that produced
+  invalid files, checked by parsing the output with Biopython.
+  - FASTA: line separators are now line feeds. The legacy code wrote a
+    literal backslash and r, so readers saw no sequence. Whitespace is removed
+    from the DNA and RNA bodies.
+  - GenBank: removed the stray closing parenthesis from forward promoter,
+    polyA signal, origin, and intron locations; the LOCUS date uses the
+    `DD-MMM-YYYY` form; the REFERENCE line follows the standard
+    `1  (bases 1 to N)` form; the literal `&#44;` in DEFINITION is now a comma;
+    empty KEYWORDS, SOURCE, and ORGANISM fields hold `.`; and the ORIGIN block
+    has no blank line after its heading.
+  - Not changed: `/SECDrawas` and the `CDS` feature key for tags and selectable
+    markers are syntactically valid but not standard GenBank usage.
 
 - **FASTA export port.** `SequenceService` now assembles the FASTA format
   content of a sequence with `find_fasta_content`: the identifier line with the
