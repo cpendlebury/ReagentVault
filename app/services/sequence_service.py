@@ -54,8 +54,9 @@
 # service, but none of them are exposed through the API yet and the database
 # wiring behind the data they consume is pending.
 
+import io
 import math
-
+from contextlib import redirect_stdout
 from datetime import date
 
 from Bio.Seq import Seq
@@ -1467,7 +1468,10 @@ class SequenceService:
         sites = SequenceService.find_restriction_sites(sequence, linear, enzymes)
         cleaned = "".join((sequence or "").split()).upper()
         length = len(cleaned)
-        positions = sorted(cut for cuts in sites.values() for cut in cuts)
+        # Two enzymes that cut at the same position, such as isoschizomers,
+        # make one cut. Counting the position twice would give a zero-length
+        # fragment that the molecule does not contain.
+        positions = sorted({cut for cuts in sites.values() for cut in cuts})
 
         if not positions:
             # An undigested molecule is a single fragment of the full length.
@@ -1508,6 +1512,58 @@ class SequenceService:
     # ------------------------------------------------------------------
     # Vector oligo map
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def find_restriction_map_report(reagent_id: str, sequence: str, enzymes: list[str]) -> str:
+        """Return the band report of a circular vector for a set of enzymes.
+
+        The legacy rMap_specific routine wrote the reagent identifier with a
+        colon, then the sorted band sizes of the digest, then a blank line. A
+        reagent with no cut by any of the enzymes has no band line. The bands
+        are those of calculate_digest_bands for a circular molecule, which
+        matches the legacy band arithmetic.
+
+        :param reagent_id: identifier of the vector, for example "V123".
+        :param sequence: DNA sequence of the vector.
+        :param enzymes: names of the enzymes to digest with.
+        :return: the report text for this vector.
+        """
+        report = reagent_id + ": \n"
+        cleaned = "".join((sequence or "").split())
+        if cleaned:
+            sites = SequenceService.find_restriction_sites(cleaned, linear=False, enzymes=enzymes)
+            if any(sites.values()):
+                bands = SequenceService.calculate_digest_bands(cleaned, linear=False, enzymes=enzymes)
+                report += str(bands) + "\n"
+        report += "\n"
+        return report
+
+    @staticmethod
+    def find_restriction_analysis_text(reagent_id: str, sequence: str) -> str:
+        """Return the full restriction analysis of a linear sequence as text.
+
+        The legacy rMap_full routine ran Biopython's full analysis over every
+        known enzyme, with a header naming the reagent, and printed it through
+        Biopython's print_that. It opened its output file and never wrote to
+        it, so the analysis was never saved. This routine returns the same
+        text, and the header and the print_that layout come from Biopython.
+
+        The legacy comment proposed listing only enzymes with at most three cut
+        sites. That was never implemented, so every enzyme that cuts is listed.
+
+        :param reagent_id: identifier of the reagent, used in the header.
+        :param sequence: DNA sequence, analysed as linear.
+        :return: the text of the analysis, as Biopython prints it.
+        """
+        header = "==============================================\n"
+        header += "Restriction analysis for " + reagent_id + "\n"
+        header += "==============================================\n"
+        formatted = SequenceService._restriction_formatted(sequence, linear=True)
+        analysis = Analysis(_ALL_ENZYMES_BATCH, formatted, linear=True)
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            analysis.print_that(title=header + "\n\n")
+        return buffer.getvalue()
 
     @staticmethod
     def find_sequencing_primer_features(vector_sequence: str, oligos: list[dict]) -> list[SequenceFeature]:

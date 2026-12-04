@@ -8,6 +8,7 @@ were also wrong.
 """
 
 import random
+import re
 
 import pytest
 from Bio.Seq import Seq
@@ -1045,3 +1046,36 @@ def test_find_splice_orfs_without_splice_features_returns_nothing():
     """A vector without donor and acceptor features has no splicing events."""
     assert SequenceService.find_splice_orfs("ATG" + "GCT" * 120 + "TAA") == []
     assert SequenceService.find_splice_orf_report("V1", "ATG" + "GCT" * 120 + "TAA").count("ORF no.") == 0
+
+
+# ---------------------------------------------------------------------
+# Restriction map output
+# ---------------------------------------------------------------------
+
+
+def test_find_restriction_map_report_writes_one_band_for_one_site():
+    """A circular vector with one site has one band equal to its length."""
+    assert SequenceService.find_restriction_map_report("V1", "GAATTC", ["EcoRI"]) == "V1: \n[6]\n\n"
+
+
+def test_find_restriction_map_report_writes_sorted_bands_for_two_enzymes():
+    """Two enzymes on a circular vector give two bands, sorted, as the legacy report did."""
+    report = SequenceService.find_restriction_map_report("V1", "GAATTCGGATCC", ["EcoRI", "BamHI"])
+    assert report == "V1: \n[6, 6]\n\n"
+
+
+def test_find_restriction_map_report_omits_bands_when_nothing_cuts():
+    """A vector cut by none of the enzymes has the header and no band line."""
+    assert SequenceService.find_restriction_map_report("V1", "GAATTCGAATTC", ["EcoRV"]) == "V1: \n\n"
+
+
+def test_calculate_digest_bands_counts_coincident_cut_once():
+    """Isoschizomers that cut at one position make one cut, not a zero-length fragment."""
+    assert SequenceService.calculate_digest_bands("AAAAGTTAACAAAAGG", linear=False, enzymes=["HpaI", "KspAI"]) == [16]
+
+
+def test_find_restriction_analysis_text_has_legacy_header_and_enzyme_lines():
+    """The full analysis carries the legacy header and lists EcoRI with its cut positions."""
+    text = SequenceService.find_restriction_analysis_text("V1", "GAATTCAAAAAAAAGAATTCC")
+    assert text.startswith("==============================================\nRestriction analysis for V1\n")
+    assert re.search(r"^EcoRI\s+:\s+\d", text, re.MULTILINE)

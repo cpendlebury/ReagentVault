@@ -25,7 +25,7 @@ conventions and limitations below were established by a validity review
 | Peptide mass | Ported; rejects non-amino-acid characters | Biopython, agreement within 0.0005 kDa |
 | RNA molecular weight | Not ported | — |
 | ORF scanning (`findVectorORFs`) | Ported | Regression tests; reverse-frame report, overlap labels, and splice ORFs ported. |
-| Restriction analysis | Ported; linear and circular maps | Biopython `Bio.Restriction`; regression and cross-check tests. |
+| Restriction analysis | Ported; linear and circular maps; band and full analysis output ported | Biopython `Bio.Restriction`; regression and cross-check tests. |
 | Sequence features and annotations | Ported (model and feature types); storage and scoping pending | Unit tests. |
 | Vector construction, primer mapping, export | Partial; vector sequence assembly, insert/cDNA translation, oligo map, sequencing primer mapping, and the GenBank and FASTA export content are ported | Unit tests. |
 
@@ -293,6 +293,17 @@ From the checklist in the formal plan, section 13:
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **Restriction map output.** `find_restriction_map_report` ports the band
+  report of the legacy `rMap_specific` routine: the reagent header, the sorted
+  band sizes of the circular digest, and a blank line. `find_restriction_analysis_text`
+  ports the full analysis of the legacy `rMap_full` routine, using Biopython's
+  `print_that` for the layout. Two legacy defects are not carried over. The
+  full routine opened its output file and never wrote to it, so its analysis
+  was never saved. Its proposed cap of three cut sites per enzyme was a comment
+  and was never implemented, so this port lists every enzyme that cuts, and the
+  cap remains an open decision. The band calculation now counts a position cut
+  by two enzymes once, where the legacy code produced a zero-length band.
 
 - **Splice ORFs.** `find_splice_orfs` and `find_splice_orf_report` port the
   legacy `getSpliceORFs` routine. Each splice donor is paired with the nearest
