@@ -27,7 +27,7 @@ conventions and limitations below were established by a validity review
 | ORF scanning (`findVectorORFs`) | Ported | Two regression tests. |
 | Restriction analysis | Ported; linear and circular maps | Biopython `Bio.Restriction`; regression and cross-check tests. |
 | Sequence features and annotations | Ported (model and feature types); storage and scoping pending | Unit tests. |
-| Vector construction, primer mapping, export | Partial; vector sequence assembly, insert/cDNA translation, oligo map, and sequencing primer mapping are ported | Unit tests. |
+| Vector construction, primer mapping, export | Partial; vector sequence assembly, insert/cDNA translation, oligo map, sequencing primer mapping, and GenBank export content are ported | Unit tests. |
 
 No parity test has yet compared ReagentVault output with legacy OpenFreezer
 output for the same input. That is the next verification step, and it needs a
@@ -257,6 +257,10 @@ hand computed coordinates of the primer features, and the drawing of the map
 onto a ReportLab canvas is covered by a rendering test. The sequencing primer
 map content is covered by regression tests over hand computed primer blocks.
 
+The GenBank export content is covered by regression tests over the vector
+header, the cDNA insert feature qualifiers, and the promoter feature, and the
+origin lines are pinned against the hand computed sequence chunks.
+
 ## Remaining scientific work
 
 From the checklist in the formal plan, section 13:
@@ -268,10 +272,17 @@ From the checklist in the formal plan, section 13:
 - Confirmation of the legacy Tm formula against the User Guide.
 - RNA molecular weight (`calculateMW_RNA`).
 - Vector construction beyond the ported LoxP recombination replacement and
-  primer derived linkers, GenBank and FASTA export, and preview output.
+  primer derived linkers, the GenBank export content, the FASTA export, and
+  preview output.
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **GenBank export port.** `SequenceService` now assembles the GenBank format
+  content of a vector with `find_genbank_content`: the LOCUS, DEFINITION, and
+  REFERENCE header lines, one FEATURES block entry per vector feature with its
+  qualifiers, and the ORIGIN sequence lines. Regression tests cover the vector
+  header, the cDNA insert feature qualifiers, and the promoter feature.
 
 - **Vector oligo map port.** `SequenceService` now collects the sequencing
   primer features mapped onto a vector with `find_sequencing_primer_features`,

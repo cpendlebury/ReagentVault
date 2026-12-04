@@ -5,7 +5,7 @@
 # melting temperature (legacy approximation and nearest-neighbour), reverse
 # complement, translation, peptide mass, sequence features, restriction
 # analysis, vector reading frames, vector sequence assembly, insert
-# translation, and the vector oligo map.
+# translation, the vector oligo map, and the GenBank export content.
 #
 # Direction of control: the service exposes pure functions over sequence
 # strings; no database state is consulted and no HTTP route calls it yet.
@@ -49,11 +49,14 @@
 # and carried on ProteinSequence; storing them against reagents and scoping
 # them to vector or insert types is pending. Vector frame enumeration and the
 # LoxP recombination assembly with primer derived linkers are ported; vector
-# sequence assembly from restriction sites, primer mapping, and export are
-# pending. The vector oligo map is drawn on a ReportLab canvas and is not yet
-# exposed through the API; the database wiring behind the map data is pending.
+# sequence assembly from restriction sites is pending. Primer mapping, the
+# vector oligo map, and the GenBank export content are ported into this
+# service, but none of them are exposed through the API yet and the database
+# wiring behind the data they consume is pending.
 
 import math
+
+from datetime import date
 
 from Bio.Seq import Seq
 from Bio.SeqUtils import MeltingTemp
@@ -1716,3 +1719,188 @@ class SequenceService:
 
         content += "\n--------------------------------------------------\n\nNOTE: Only Oligos in OpenFreezer whose protocol is 'sequencing' and whose sequence is an exact match to the vector are reported.\n"
         return content
+
+    @staticmethod
+    def find_genbank_content(
+        vector_name: str,
+        vector_sequence: str,
+        vector_type: str,
+        vector_description: str,
+        vector_comments: str,
+        vector_source: str,
+        accession: str,
+        features: list[SequenceFeature],
+        organism: str = "",
+        insert_name: str = "",
+        alternate_ids: list[str] | None = None,
+        entrez_gene_id: str = "",
+        protein_sequence: str = "",
+    ) -> str:
+        """Return the GenBank format content for a vector.
+
+        The legacy OpenFreezer routine assembled the GenBank text of a vector:
+        the LOCUS, DEFINITION, and REFERENCE header lines, one FEATURES block
+        entry per vector feature with its qualifiers, and the ORIGIN sequence
+        lines.
+
+        :param vector_name: name of the vector as used in the LOCUS line.
+        :param vector_sequence: DNA sequence of the vector being exported.
+        :param vector_type: vector type used in the DEFINITION line.
+        :param vector_description: vector description used in the DEFINITION
+            line.
+        :param vector_comments: vector comments used in the COMMENT line.
+        :param vector_source: reagent source used in the AUTHORS line.
+        :param accession: accession number of the vector, used in the ACCESSION
+            line and in the cDNA feature note.
+        :param features: vector features used to build the FEATURES block, as
+            from find_sequencing_primer_features or the sequence feature store.
+        :param organism: species of the insert, used for the cDNA feature
+            organism qualifier.
+        :param insert_name: name of the insert, used for the cDNA feature gene
+            qualifier.
+        :param alternate_ids: alternate identifiers of the insert, used for the
+            cDNA feature note; empty when the insert has none.
+        :param entrez_gene_id: Entrez gene identifier of the insert, used for
+            the cDNA feature database cross reference.
+        :param protein_sequence: translated protein sequence of the insert, used
+            for the cDNA feature translation qualifier.
+        :return: the GenBank format text of the vector, ending with the ORIGIN
+            sequence lines.
+        """
+        seq = "".join((vector_sequence or "").split()).upper()
+        seq_length = len(seq)
+        locus_date = date.today().strftime("%d-%m-%Y")
+
+        gbk_content = ""
+        gbk_content += "LOCUS       " + vector_name + "      " + str(seq_length) + " bp    DNA   CIRCULAR        " + locus_date + "\n"
+        gbk_content += "DEFINITION  " + vector_type + "&#44; " + vector_description + "\n"
+        gbk_content += "ACCESSION   " + accession + "\n"
+        gbk_content += "KEYWORDS    \n"
+        gbk_content += "SOURCE      \n"
+        gbk_content += "  ORGANISM  \n"
+        gbk_content += "REFERENCE   1 - " + str(seq_length) + " (bases 1 to " + str(seq_length) + ")\n"
+        gbk_content += "  AUTHORS   " + vector_source + "\n"
+        gbk_content += "  JOURNAL   \n"
+        gbk_content += "COMMENT     " + vector_comments + "\n"
+        gbk_content += "FEATURES             Location/Qualifiers\n"
+        gbk_content += "     source          1.." + str(seq_length) + "\n"
+
+        for feature in features:
+            fType = feature.get_feature_type()
+            fVal = feature.get_feature_name()
+            fStart = feature.get_feature_start()
+            fEnd = feature.get_feature_end()
+            fDir = feature.get_feature_direction()
+            fDescr = feature.get_feature_descriptor_name()
+
+            fTypeLower = (fType or "").lower()
+
+            if fTypeLower == "cdna insert":
+                if fEnd > 0:
+                    cdna_start = fStart
+                    cdna_end = fEnd
+                    cdna_length = fEnd - fStart + 1
+                else:
+                    cdna_start = 0
+                    cdna_end = 0
+                    cdna_length = 0
+
+                location = (
+                    "complement(" + str(cdna_start) + ".." + str(cdna_end) + ")"
+                    if fDir == "reverse"
+                    else str(cdna_start) + ".." + str(cdna_end)
+                )
+                gbk_content += "     CDS" + " " * 13 + location + "\n"
+                organism_title = " ".join(
+                    word[:1].upper() + word[1:] for word in (organism or "").split()
+                )
+                gbk_content += " " * 21 + "/organism=" + organism_title + "\n"
+                gbk_content += " " * 21 + "/gene=" + insert_name + "\n"
+                gbk_content += " " * 21 + "/note=accession: " + accession + "\n"
+                if alternate_ids is not None and len(alternate_ids) > 0:
+                    alt_note = " ".join(alternate_ids) + " "
+                else:
+                    alt_note = (alternate_ids or "")
+                gbk_content += " " * 21 + "/note=" + alt_note + "\n"
+                if entrez_gene_id:
+                    gbk_content += " " * 21 + "/db_xref=GeneID:" + entrez_gene_id + "\n"
+                if protein_sequence:
+                    gbk_content += " " * 21 + "/translation=" + protein_sequence + "\n"
+                gbk_content += " " * 21 + "/SECDrawas=Gene\n"
+
+            elif fTypeLower in ("selectable marker", "tag"):
+                location = (
+                    "complement(" + str(fStart) + ".." + str(fEnd) + ")"
+                    if fDir == "reverse"
+                    else str(fStart) + ".." + str(fEnd)
+                )
+                gbk_content += "     CDS" + " " * 13 + location + "\n"
+                gbk_content += " " * 21 + "/note=" + fType + "\n"
+                gbk_content += " " * 21 + "/gene=" + fVal + "\n"
+                gbk_content += " " * 21 + "/SECDrawas=Region\n"
+
+            elif fTypeLower == "promoter":
+                if fDir == "reverse":
+                    gbk_content += "     promoter        complement(" + str(fStart) + ".." + str(fEnd) + ")\n"
+                else:
+                    # Known legacy defect: the forward promoter line ends with
+                    # a stray closing parenthesis.
+                    gbk_content += "     promoter        " + str(fStart) + ".." + str(fEnd) + ")\n"
+                gbk_content += " " * 21 + "/note=" + fType + "\n"
+                gbk_content += " " * 21 + "/gene=" + fVal + "\n"
+                gbk_content += " " * 21 + "/SECDrawas=Region\n"
+
+            elif fTypeLower == "polya tail":
+                if fDir == "reverse":
+                    gbk_content += "     polyA_signal    complement(" + str(fStart) + ".." + str(fEnd) + ")\n"
+                else:
+                    # Known legacy defect: the forward polyA signal line ends
+                    # with a stray closing parenthesis.
+                    gbk_content += "     polyA_signal    " + str(fStart) + ".." + str(fEnd) + ")\n"
+                gbk_content += " " * 21 + "/note=" + fType + "\n"
+                gbk_content += " " * 21 + "/gene=" + fVal + "\n"
+                gbk_content += " " * 21 + "/SECDrawas=Region\n"
+
+            elif fTypeLower == "origin of replication":
+                if fDir == "reverse":
+                    gbk_content += "     rep_origin      complement(" + str(fStart) + ".." + str(fEnd) + ")\n"
+                else:
+                    # Known legacy defect: the forward origin line ends with a
+                    # stray closing parenthesis.
+                    gbk_content += "     rep_origin      " + str(fStart) + ".." + str(fEnd) + ")\n"
+                gbk_content += " " * 21 + "/note=" + fType + "\n"
+                gbk_content += " " * 21 + "/gene=" + fVal + "\n"
+                gbk_content += " " * 21 + "/SECDrawas=Region\n"
+
+            elif fTypeLower == "intron":
+                if fDir == "reverse":
+                    gbk_content += "     intron          complement(" + str(fStart) + ".." + str(fEnd) + ")\n"
+                else:
+                    # Known legacy defect: the forward intron line ends with a
+                    # stray closing parenthesis.
+                    gbk_content += "     intron          " + str(fStart) + ".." + str(fEnd) + ")\n"
+                gbk_content += " " * 21 + "/note=" + fType + "\n"
+                gbk_content += " " * 21 + "/gene=" + fVal + "\n"
+                gbk_content += " " * 21 + "/SECDrawas=Region\n"
+
+            else:
+                if fDir == "reverse":
+                    gbk_content += "     misc_feature    complement(" + str(fStart) + ".." + str(fEnd) + ")\n"
+                else:
+                    gbk_content += "     misc_feature    " + str(fStart) + ".." + str(fEnd) + "\n"
+                gbk_content += " " * 21 + "/note=" + fType + "\n"
+                gbk_content += " " * 21 + "/gene=" + fVal + "\n"
+                gbk_content += " " * 21 + "/SECDrawas=Region\n"
+
+        gbk_content += "\nORIGIN\n"
+        chunks = [seq[start : start + 10] for start in range(0, len(seq), 10)]
+        tokens = chunks + [""]
+        for i in range(len(tokens)):
+            if i % 6 == 0:
+                gbk_content += "\n"
+                num_spaces = 10 - len(str(i * 10 + 1))
+                gbk_content += " " * (num_spaces - 1) + str(i * 10 + 1) + " "
+            gbk_content += tokens[i] + " "
+        gbk_content += tokens[-1] + "\n//\n"
+
+        return gbk_content

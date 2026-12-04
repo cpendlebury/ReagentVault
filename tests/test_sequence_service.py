@@ -577,6 +577,91 @@ def test_find_sequencing_primer_map_skips_unmatched_and_failed_oligos():
     )
 
 
+def test_find_genbank_content_builds_header_and_origin():
+    """The GenBank content carries the vector header and the origin lines."""
+    content = SequenceService.find_genbank_content(
+        vector_name="V123",
+        vector_sequence="ATGCATGCATGCATGC",
+        vector_type="plasmid",
+        vector_description="My plasmid",
+        vector_comments="Some comments",
+        vector_source="Addgene",
+        accession="AB123456",
+        features=[],
+    )
+    assert "LOCUS       V123      16 bp    DNA   CIRCULAR        " in content
+    assert "DEFINITION  plasmid&#44; My plasmid\n" in content
+    assert "ACCESSION   AB123456\n" in content
+    assert "KEYWORDS    \n" in content
+    assert "SOURCE      \n" in content
+    assert "  ORGANISM  \n" in content
+    assert "REFERENCE   1 - 16 (bases 1 to 16)\n" in content
+    assert "  AUTHORS   Addgene\n" in content
+    assert "  JOURNAL   \n" in content
+    assert "COMMENT     Some comments\n" in content
+    assert "FEATURES             Location/Qualifiers\n" in content
+    assert "     source          1..16\n" in content
+    assert "\nORIGIN\n" in content
+    assert "ATGCATGCAT GCATGC" in content
+    assert content.endswith("\n//\n")
+
+
+def test_find_genbank_content_writes_cdna_insert_feature():
+    """The GenBank content writes the cDNA insert feature with its qualifiers."""
+    content = SequenceService.find_genbank_content(
+        vector_name="V123",
+        vector_sequence="ATGCATGCATGCATGC",
+        vector_type="plasmid",
+        vector_description="My plasmid",
+        vector_comments="",
+        vector_source="Addgene",
+        accession="AB123456",
+        features=[
+            SequenceFeature("cDNA Insert", "MyInsert", 10, 16, "forward", "", "PEPTIDE"),
+        ],
+        organism="escherichia coli",
+        insert_name="MyInsert",
+        alternate_ids=["Alt123"],
+        entrez_gene_id="12345",
+        protein_sequence="PEPTIDE",
+    )
+    assert "     CDS" + " " * 13 + "10..16\n" in content
+    assert " " * 21 + "/organism=Escherichia Coli\n" in content
+    assert " " * 21 + "/gene=MyInsert\n" in content
+    assert " " * 21 + "/note=accession: AB123456\n" in content
+    assert " " * 21 + "/note=Alt123 \n" in content
+    assert " " * 21 + "/db_xref=GeneID:12345\n" in content
+    assert " " * 21 + "/translation=PEPTIDE\n" in content
+    assert " " * 21 + "/SECDrawas=Gene\n" in content
+
+
+def test_find_genbank_content_writes_promoter_feature():
+    """The GenBank content writes the promoter feature, forward or reverse."""
+    forward = SequenceService.find_genbank_content(
+        vector_name="V123",
+        vector_sequence="ATGCATGCATGCATGC",
+        vector_type="plasmid",
+        vector_description="My plasmid",
+        vector_comments="",
+        vector_source="Addgene",
+        accession="AB123456",
+        features=[SequenceFeature("Promoter", "lacO1", 5, 9, "forward", "", "")],
+    )
+    assert ("     promoter        " + str(5) + ".." + str(9) + ")\n") in forward
+
+    reverse = SequenceService.find_genbank_content(
+        vector_name="V123",
+        vector_sequence="ATGCATGCATGCATGC",
+        vector_type="plasmid",
+        vector_description="My plasmid",
+        vector_comments="",
+        vector_source="Addgene",
+        accession="AB123456",
+        features=[SequenceFeature("Promoter", "lacO1", 5, 9, "reverse", "", "")],
+    )
+    assert ("     promoter        complement(" + str(5) + ".." + str(9) + ")\n") in reverse
+
+
 # ---------------------------------------------------------------------
 # Vector sequence assembly and insert translation
 # ---------------------------------------------------------------------
