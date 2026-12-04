@@ -1561,3 +1561,158 @@ class SequenceService:
 
         canvas.showPage()
         canvas.save()
+
+    @staticmethod
+    def find_sequencing_primer_map(
+        vector_id: str,
+        vector_sequence: str,
+        oligos: list[dict],
+        features: list[SequenceFeature] | None = None,
+        cdna_start: int = 0,
+        cdna_end: int = 0,
+    ) -> str:
+        """Return the sequencing primer mapping content for a vector.
+
+        The legacy getOligos routine built the sequencing primer content of a
+        vector: the header with the vector length and the optional cDNA
+        bounds, one block per sequencing oligo whose sequence matched the
+        vector or its reverse complement, the positions and the melting
+        temperature of the oligo, and the vector features that overlapped the
+        oligo.
+
+        :param vector_id: identifier of the vector being mapped, as in the
+            legacy routine.
+        :param vector_sequence: DNA sequence of the vector the oligos target.
+        :param oligos: sequencing oligo records, each with the keys "id", "lims_id", "sequence", "name", and "status".
+        :param features: vector features the oligos can overlap; the features
+            that overlap an oligo are listed under it.
+        :param cdna_start: one based inclusive start coordinate of the cDNA
+            portion of the vector, zero when unresolved.
+        :param cdna_end: one based inclusive end coordinate of the cDNA
+            portion of the vector, zero when unresolved.
+        :return: the text content of the sequencing primer map, ending with the
+            legacy note about exact matches.
+        """
+        seq = "".join((vector_sequence or "").split()).lower()
+        feature_list = features or []
+
+        content = "\nSequencing Primers for " + vector_id + "\n\nVector length: " + str(len(seq.strip())) + " nt\n"
+        if cdna_start > 0:
+            content += "\ncDNA: " + str(cdna_start) + "-" + str(cdna_end) + "\n"
+
+        tmp_features: dict[SequenceFeature, list[SequenceFeature]] = {}
+
+        for oligo in oligos:
+            status = oligo.get("status") or ""
+            if status and status.lower() in ("failed", "do not use"):
+                continue
+
+            oligo_sequence = (oligo.get("sequence") or "").strip().lower()
+            oligo_tm = SequenceService.calculate_tm(oligo_sequence)
+            oligo_id = oligo.get("lims_id") or ""
+            oligo_name = oligo.get("name") or ""
+
+            overlapping = []
+            if seq.find(oligo_sequence) >= 0:
+                fStart = seq.find(oligo_sequence) + 1
+                fEnd = fStart + len(oligo_sequence) - 1
+                direction = "forward"
+
+                for f_tmp in feature_list:
+                    tStart = f_tmp.get_feature_start()
+                    tEnd = f_tmp.get_feature_end()
+                    if (tStart >= fStart and tEnd <= fEnd) or (tEnd >= fStart and tEnd <= fEnd) or (tStart >= fStart and tStart <= fEnd) or (tStart <= fStart and tEnd >= fEnd):
+                        overlapping.append(f_tmp)
+
+            else:
+                revSeq = SequenceService.reverse_complement(oligo_sequence)
+                if seq.find(revSeq) < 0:
+                    continue
+                fStart = seq.find(revSeq) + 1
+                fEnd = fStart + len(revSeq)
+                revStart = fEnd - 1
+                revEnd = fStart
+                direction = "reverse"
+
+                for f_tmp in feature_list:
+                    tStart = f_tmp.get_feature_start()
+                    tEnd = f_tmp.get_feature_end()
+                    if (tStart >= revStart and tEnd <= revEnd) or (tEnd >= revStart and tEnd <= revEnd) or (tStart >= revStart and tStart <= revEnd) or (tStart <= revStart and tEnd >= revEnd):
+                        overlapping.append(f_tmp)
+
+                fStart = revEnd
+                fEnd = revStart
+
+            oFeature = SequenceFeature(oligo_name, oligo_id, fStart, fEnd, direction, oligo_sequence, oligo_tm)
+            tmp_features[oFeature] = overlapping
+
+        tmp_oligos: dict[int, list[SequenceFeature]] = {}
+
+        for tmp_feature in tmp_features.keys():
+            oligo_start = tmp_feature.get_feature_start()
+
+            if oligo_start in tmp_oligos:
+                tmp_o_list = tmp_oligos[oligo_start]
+            else:
+                tmp_o_list = []
+                tmp_oligos[oligo_start] = tmp_feature
+
+            tmp_o_list.append(tmp_feature)
+            tmp_oligos[oligo_start] = tmp_o_list
+
+        for oligo_start in sorted(tmp_oligos):
+            oFeatures = tmp_oligos[oligo_start]
+
+            for tmp_feature in oFeatures:
+                overlapping = tmp_features[tmp_feature]
+
+                oligo_name = tmp_feature.get_feature_type()
+                oligo_lims_id = tmp_feature.get_feature_name()
+                oligo_seq = tmp_feature.get_feature_descriptor_type()
+                tm = tmp_feature.get_feature_descriptor_name()
+
+                fStart = tmp_feature.get_feature_start()
+                fEnd = tmp_feature.get_feature_end()
+                direction = tmp_feature.get_feature_direction()
+
+                if oligo_name:
+                    content += "\n--------------------------------------------------\n" + oligo_lims_id + " " + oligo_name + ": " + oligo_seq + ", " + direction + "\n\n"
+                else:
+                    content += "\n--------------------------------------------------\n" + oligo_lims_id + ": " + oligo_seq + ", " + direction + "\n\n"
+
+                content += "Start position = " + str(fStart) + "\n"
+                content += "Stop position = " + str(fEnd) + "\n"
+                content += "\nTm: " + str(tm) + "ºC\n"
+
+                if len(overlapping) > 0:
+                    content += "\nOverlapping features:\n"
+
+                    for f_tmp in overlapping:
+                        tmp_fStart = f_tmp.get_feature_start()
+                        tmp_fEnd = f_tmp.get_feature_end()
+
+                        if f_tmp.get_feature_type().lower() == "cdna insert":
+                            label = "cDNA"
+                        elif f_tmp.get_feature_type().lower() == "promoter":
+                            label = f_tmp.get_feature_name().title() + " promoter"
+                        elif f_tmp.get_feature_type().lower() == "5' cloning site" or f_tmp.get_feature_type().lower() == "3' cloning site":
+                            label = f_tmp.get_feature_name().title() + " cloning site"
+                        elif f_tmp.get_feature_type().lower() == "restriction site":
+                            label = f_tmp.get_feature_name().title() + " restriction site"
+                        elif f_tmp.get_feature_type().lower() == "intron":
+                            label = f_tmp.get_feature_name().title() + " intron"
+                        elif f_tmp.get_feature_type().lower() == "polya":
+                            label = f_tmp.get_feature_name().title() + " polyA"
+                        elif f_tmp.get_feature_type().lower() == "origin":
+                            label = f_tmp.get_feature_name().title() + " ori."
+                        elif f_tmp.get_feature_type().lower() == "tag type":
+                            label = f_tmp.get_feature_name().title() + " tag"
+                        elif f_tmp.get_feature_type().lower() == "transcription terminator":
+                            label = f_tmp.get_feature_name().title() + " tscn. ter."
+                        else:
+                            label = f_tmp.get_feature_name().title()
+
+                        content += label + ": " + str(tmp_fStart) + "-" + str(tmp_fEnd) + "\n"
+
+        content += "\n--------------------------------------------------\n\nNOTE: Only Oligos in OpenFreezer whose protocol is 'sequencing' and whose sequence is an exact match to the vector are reported.\n"
+        return content

@@ -27,7 +27,7 @@ conventions and limitations below were established by a validity review
 | ORF scanning (`findVectorORFs`) | Ported | Two regression tests. |
 | Restriction analysis | Ported; linear and circular maps | Biopython `Bio.Restriction`; regression and cross-check tests. |
 | Sequence features and annotations | Ported (model and feature types); storage and scoping pending | Unit tests. |
-| Vector construction, primer mapping, export | Partial; vector sequence assembly, insert/cDNA translation, and the oligo map are ported | Unit tests. |
+| Vector construction, primer mapping, export | Partial; vector sequence assembly, insert/cDNA translation, oligo map, and sequencing primer mapping are ported | Unit tests. |
 
 No parity test has yet compared ReagentVault output with legacy OpenFreezer
 output for the same input. That is the next verification step, and it needs a
@@ -254,7 +254,8 @@ reference values.
 
 The oligo map preparation compares the sequencing primer placement against the
 hand computed coordinates of the primer features, and the drawing of the map
-onto a ReportLab canvas is covered by a rendering test.
+onto a ReportLab canvas is covered by a rendering test. The sequencing primer
+map content is covered by regression tests over hand computed primer blocks.
 
 ## Remaining scientific work
 
@@ -267,8 +268,8 @@ From the checklist in the formal plan, section 13:
 - Confirmation of the legacy Tm formula against the User Guide.
 - RNA molecular weight (`calculateMW_RNA`).
 - Vector construction beyond the ported LoxP recombination replacement and
-  primer derived linkers, sequencing primer mapping, vector oligo output,
-  GenBank and FASTA export, and preview output.
+  primer derived linkers, vector oligo output, GenBank and FASTA export, and
+  preview output.
 - Typed reagents with type-specific properties.
 
 ## Change log
@@ -279,6 +280,11 @@ From the checklist in the formal plan, section 13:
   map onto a ReportLab canvas with `draw_oligo_map`. The drawing uses the most
   recent ReportLab release installed in the environment. Regression tests cover
   the primer placement, the preparation order, and the rendering.
+
+- **Sequencing primer mapping port.** `SequenceService.find_sequencing_primer_map`
+  builds the sequencing primer mapping content for a vector, applying the
+  legacy status filter and the exact match rule through the reverse
+  complement, and listing the overlapping features.
 
 - **Vector sequence assembly and insert translation port.** `SequenceService`
   now assembles a recombination vector by replacing the parent vector's single

@@ -525,6 +525,58 @@ def test_draw_oligo_map_renders_a_page():
     assert len(buffer.getvalue()) > 0
 
 
+def test_find_sequencing_primer_map_reports_oligo_block():
+    """The primer map content carries the header, the oligo, and the overlaps."""
+    content = SequenceService.find_sequencing_primer_map(
+        "V123",
+        "ATGCATGCATGCATGC",
+        [{"id": 1, "lims_id": "O123", "sequence": "ATGCATGCATGC", "name": "MyPrimer", "status": "ACTIVE"}],
+        features=[SequenceFeature("promoter", "lacO1", 5, 9, "forward", "ACGTACGTAC", 42.0)],
+        cdna_start=5,
+        cdna_end=13,
+    )
+    assert "Sequencing Primers for V123\n\nVector length: 16 nt\n" in content
+    assert "cDNA: 5-13\n" in content
+    assert "O123 MyPrimer: " in content
+    assert "atgcatgcatgc, forward" in content
+    assert "Start position = 1\nStop position = 12" in content
+    assert "Tm: 36.0ºC" in content
+    assert "Overlapping features:\nLaco1 promoter: 5-9\n" in content
+    assert content.endswith(
+        "\n--------------------------------------------------\n\nNOTE: Only Oligos in OpenFreezer whose protocol is 'sequencing' and whose sequence is an exact match to the vector are reported.\n",
+    )
+
+
+def test_find_sequencing_primer_map_uses_reverse_complement_for_antisense_oligo():
+    """The antisense oligo is reported through its reverse complement match."""
+    content = SequenceService.find_sequencing_primer_map(
+        "V124",
+        "AAAAAAAAGGGG",
+        [{"id": 2, "lims_id": "O124", "sequence": "TTTTTTTT", "name": "Rev", "status": "ACTIVE"}],
+    )
+    assert "O124 Rev: " in content
+    assert ", reverse" in content
+    assert "Start position = 1\nStop position = 8" in content
+    assert "Tm: 16.0ºC" in content
+
+
+def test_find_sequencing_primer_map_skips_unmatched_and_failed_oligos():
+    """The map content holds only the header and the legacy note for no match."""
+    content = SequenceService.find_sequencing_primer_map(
+        "V126",
+        "ATGCATGCATGCATGC",
+        [
+            {"id": 3, "lims_id": "O125", "sequence": "GGGGTTTT", "name": "Unmatched", "status": "Failed"},
+            {"id": 4, "lims_id": "O126", "sequence": "TTTTTTTT", "name": "Unmatched", "status": "ACTIVE"},
+        ],
+    )
+    assert content.startswith("\nSequencing Primers for V126\n\nVector length: 16 nt\n")
+    assert "Overlapping features" not in content
+    assert content.endswith(
+        "\n--------------------------------------------------\n\nNOTE: Only Oligos in OpenFreezer whose protocol is 'sequencing' and whose sequence is an exact match to the vector are reported.\n",
+    )
+
+
 # ---------------------------------------------------------------------
 # Vector sequence assembly and insert translation
 # ---------------------------------------------------------------------
