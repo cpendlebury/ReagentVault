@@ -268,8 +268,7 @@ From the checklist in the formal plan, section 13:
 - Confirmation of the legacy Tm formula against the User Guide.
 - RNA molecular weight (`calculateMW_RNA`).
 - Vector construction beyond the ported LoxP recombination replacement and
-  primer derived linkers, vector oligo output, GenBank and FASTA export, and
-  preview output.
+  primer derived linkers, GenBank and FASTA export, and preview output.
 - Typed reagents with type-specific properties.
 
 ## Change log
@@ -285,6 +284,10 @@ From the checklist in the formal plan, section 13:
   builds the sequencing primer mapping content for a vector, applying the
   legacy status filter and the exact match rule through the reverse
   complement, and listing the overlapping features.
+
+- **Vector oligo output port.** The `getOligos` content assembly is covered by
+  the same `SequenceService.find_sequencing_primer_map` port and its tests; the
+  database wiring behind the oligo and feature records remains pending.
 
 - **Vector sequence assembly and insert translation port.** `SequenceService`
   now assembles a recombination vector by replacing the parent vector's single
