@@ -662,6 +662,27 @@ def test_find_genbank_content_writes_promoter_feature():
     assert ("     promoter        complement(" + str(5) + ".." + str(9) + ")\n") in reverse
 
 
+def test_find_fasta_content_builds_dna_content():
+    """The DNA FASTA content names the sequence length and the sequence body."""
+    content = SequenceService.find_fasta_content("DNA", "V123", "MyInsert", "ATGCATGCATGCATGC")
+    assert content == ">V123: MyInsert; length 16" + "\\r" + "ATGCATGCATGCATGC" + "\\r"
+
+    spaced = SequenceService.find_fasta_content("DNA", "V124", "MyInsert", "ATGC ATGC ATGC")
+    assert spaced == ">V124: MyInsert; length 12" + "\\r" + "ATGC ATGC ATGC" + "\\r"
+
+
+def test_find_fasta_content_builds_protein_content():
+    """The protein FASTA content names the translation window of the longest ORF."""
+    content = SequenceService.find_fasta_content("Protein", "V123", "MyInsert", "MK*", 5, 13)
+    assert content == ">V123: MyInsert; length 3 (translation of the longest ORF at nt 5-13)" + "\\r" + "MK*" + "\\r"
+
+
+def test_find_fasta_content_builds_rna_content():
+    """The RNA FASTA content names the sequence length and the trimmed sequence."""
+    content = SequenceService.find_fasta_content("RNA", "V123", "MyInsert", "AUGGCUAUGGCU")
+    assert content == ">V123: MyInsert; length 12" + "\\r" + "AUGGCUAUGGCU" + "\\r"
+
+
 # ---------------------------------------------------------------------
 # Vector sequence assembly and insert translation
 # ---------------------------------------------------------------------

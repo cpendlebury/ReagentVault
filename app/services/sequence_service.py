@@ -1904,3 +1904,55 @@ class SequenceService:
         gbk_content += tokens[-1] + "\n//\n"
 
         return gbk_content
+
+    @staticmethod
+    def find_fasta_content(
+        export_type: str,
+        identifier: str,
+        name: str,
+        sequence: str = "",
+        orf_start: int = 0,
+        orf_end: int = 0,
+    ) -> str:
+        """Return the FASTA format content for one sequence export.
+
+        The legacy OpenFreezer routine assembled the FASTA text of a sequence:
+        the identifier line, the sequence body, and the closing line. The DNA
+        and RNA exports name the sequence length, and the protein export names
+        the translated window of the longest open reading frame.
+
+        :param export_type: sequence kind of the export, "DNA", "Protein", or
+            "RNA", as selected by the legacy export handler.
+        :param identifier: identifier of the sequence as used in the header.
+        :param name: name of the sequence as used in the header.
+        :param sequence: sequence body of the export, empty when unresolved.
+        :param orf_start: one based start coordinate of the translated window,
+            zero when the export is not a protein translation.
+        :param orf_end: one based end coordinate of the translated window, zero
+            when the export is not a protein translation.
+        :return: the FASTA format text of the sequence, or empty content for an
+            unknown export type.
+        """
+        kind = (export_type or "").lower()
+        fasta_content = ""
+
+        if kind == "dna":
+            seq = sequence or ""
+            seq_length = len((seq or "").strip().replace(" ", ""))
+            fasta_content += ">" + identifier + ": " + name + "; length " + str(seq_length) + "\\r" + seq + "\\r"
+        elif kind == "protein":
+            prot_seq = sequence or ""
+            prot_length = len((prot_seq or "").strip())
+            window = " (translation of the longest ORF at nt " + str(orf_start) + "-" + str(orf_end) + ")"
+            fasta_content += ">" + identifier + ": " + name + "; length " + str(prot_length) + window + "\\r" + prot_seq + "\\r"
+        elif kind == "rna":
+            rna_seq = (sequence or "").strip()
+            rna_length = len(rna_seq.replace(" ", ""))
+            fasta_content += ">" + identifier + ": " + name + "; length " + str(rna_length) + "\\r" + rna_seq + "\\r"
+
+        # Known legacy defect: the FASTA line separators were emitted as the
+        # two character sequence backslash-r because the legacy code used PHP
+        # single quoted strings, which do not interpolate escape sequences. The
+        # behaviour is kept until fixed.
+
+        return fasta_content

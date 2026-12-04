@@ -27,7 +27,7 @@ conventions and limitations below were established by a validity review
 | ORF scanning (`findVectorORFs`) | Ported | Two regression tests. |
 | Restriction analysis | Ported; linear and circular maps | Biopython `Bio.Restriction`; regression and cross-check tests. |
 | Sequence features and annotations | Ported (model and feature types); storage and scoping pending | Unit tests. |
-| Vector construction, primer mapping, export | Partial; vector sequence assembly, insert/cDNA translation, oligo map, sequencing primer mapping, and GenBank export content are ported | Unit tests. |
+| Vector construction, primer mapping, export | Partial; vector sequence assembly, insert/cDNA translation, oligo map, sequencing primer mapping, and the GenBank and FASTA export content are ported | Unit tests. |
 
 No parity test has yet compared ReagentVault output with legacy OpenFreezer
 output for the same input. That is the next verification step, and it needs a
@@ -261,6 +261,10 @@ The GenBank export content is covered by regression tests over the vector
 header, the cDNA insert feature qualifiers, and the promoter feature, and the
 origin lines are pinned against the hand computed sequence chunks.
 
+The FASTA export content is covered by regression tests over the DNA, protein,
+and RNA sequence exports, with the sequence length and the translation window
+pinned against hand computed values.
+
 ## Remaining scientific work
 
 From the checklist in the formal plan, section 13:
@@ -272,11 +276,17 @@ From the checklist in the formal plan, section 13:
 - Confirmation of the legacy Tm formula against the User Guide.
 - RNA molecular weight (`calculateMW_RNA`).
 - Vector construction beyond the ported LoxP recombination replacement and
-  primer derived linkers, the GenBank export content, the FASTA export, and
-  preview output.
+  primer derived linkers, the GenBank and FASTA export content, and preview
+  output.
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **FASTA export port.** `SequenceService` now assembles the FASTA format
+  content of a sequence with `find_fasta_content`: the identifier line with the
+  sequence length, the sequence body, and the closing line, with the protein
+  export naming the translated window of the longest open reading frame.
+  Regression tests cover the DNA, protein, and RNA exports.
 
 - **GenBank export port.** `SequenceService` now assembles the GenBank format
   content of a vector with `find_genbank_content`: the LOCUS, DEFINITION, and
