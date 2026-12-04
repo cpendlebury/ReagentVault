@@ -4,7 +4,8 @@
 # reagents and vectors: nucleotide validation, GC content, molecular weight,
 # melting temperature (legacy approximation and nearest-neighbour), reverse
 # complement, translation, peptide mass, sequence features, restriction
-# analysis, and vector reading frames.
+# analysis, vector reading frames, vector sequence assembly, and insert
+# translation.
 #
 # Direction of control: the service exposes pure functions over sequence
 # strings; no database state is consulted and no HTTP route calls it yet.
@@ -32,14 +33,21 @@
 #     Circular sequences are searched across the boundary between the last and
 #     the first base. Ambiguous IUPAC recognition sites and degenerate enzymes
 #     are handled by Biopython, as in the legacy analysis.
+#   - Vector sequence assembly replaces the single LoxP site of a parent
+#     vector with the portion of an insert parent vector that lies between its
+#     two LoxP sites, flanked by the LoxP sites themselves. The replacement
+#     keeps the flanking LoxP sites so the assembled vector remains a
+#     recombination vector.
 #
 # Known gaps: translation skips codons that contain N without reporting them,
 # as the legacy code did. ORF scanning (legacy findVectorORFs) is not ported.
 # RNA calculations and degenerate codon handling are pending. Restriction
 # analysis is not exposed through the API yet. Sequence features are modeled
 # and carried on ProteinSequence; storing them against reagents and scoping
-# them to vector or insert types is pending. Vector frame enumeration is
-# ported; vector sequence assembly and primer mapping are pending.
+# them to vector or insert types is pending. Vector frame enumeration and the
+# LoxP recombination assembly with primer derived linkers are ported; vector
+# sequence assembly from restriction sites, primer mapping, and export are
+# pending.
 
 from Bio.Seq import Seq
 from Bio.SeqUtils import MeltingTemp
@@ -106,12 +114,35 @@ class ProteinSequence:
         """
         return self.seq_end
 
+    def set_seq_start(self, start: int) -> None:
+        """Set the one based DNA start coordinate.
+
+        :param start: one based inclusive start coordinate to assign, or -1
+            when the translation did not resolve a start.
+        """
+        self.seq_start = start
+
+    def set_seq_end(self, end: int) -> None:
+        """Set the one based DNA end coordinate.
+
+        :param end: one based inclusive end coordinate to assign, or -1 when
+            the translation did not resolve an end.
+        """
+        self.seq_end = end
+
     def get_peptide_mass(self) -> float:
         """Return the protein molecular weight in kilodaltons.
 
         :return: protein molecular weight in kilodaltons.
         """
         return self.peptide_mass
+
+    def set_peptide_mass(self, peptide_mass: float) -> None:
+        """Set the protein molecular weight in kilodaltons.
+
+        :param peptide_mass: protein molecular weight in kilodaltons to assign.
+        """
+        self.peptide_mass = peptide_mass
 
     def get_frame(self) -> int:
         """Return the one based translation frame of this protein sequence.
@@ -369,6 +400,10 @@ _MW_FRAGMENT_CORRECTION = 61.964
 # OpenFreezer restriction analysis over all enzymes. The batch caches its
 # search results per sequence, which keeps repeated full-set analyses cheap.
 _ALL_ENZYMES_BATCH = RestrictionBatch(AllEnzymes)
+
+# The loxP site sequence used by the recombination vector assembly, as in the
+# legacy OpenFreezer constructRecombSequence routine.
+_LOXP_SEQUENCE = "ATAACTTCGTATAGCATACATTATACGAAGTTAT"
 
 # Feature types carried by the legacy OpenFreezer sequence classes, ported
 # from the DNA, protein, and RNA feature name lists in cgi/sequence.py. The
@@ -769,6 +804,74 @@ class SequenceService:
         return longest
 
     @staticmethod
+    def find_insert_cdna(insert_sequence: str, cdna_start: int, cdna_end: int) -> str:
+        """Return the cDNA portion of an insert sequence between two bounds.
+
+        The coordinates are one based and inclusive, as in the legacy
+        findInsertCDNASequence routine, so the slice begins one character
+        before the start coordinate and ends at the end coordinate.
+
+        :param insert_sequence: DNA sequence of the insert, as stored.
+        :param cdna_start: one based inclusive start coordinate of the cDNA
+            portion within the insert sequence.
+        :param cdna_end: one based inclusive end coordinate of the cDNA
+            portion within the insert sequence.
+        :return: the cDNA substring between the two coordinates, or empty
+            when the end coordinate is not positive.
+        """
+        sequence = insert_sequence or ""
+        if cdna_end > 0:
+            # The legacy code allowed a start coordinate of zero, which the
+            # slice indexing then treated as a negative offset from the end of
+            # the sequence; the quirk is preserved until it is cleaned up.
+            return sequence[cdna_start - 1 : cdna_end]
+        return ""
+
+    @staticmethod
+    def translate_insert_cdna(
+        insert_sequence: str,
+        cdna_start: int,
+        cdna_end: int,
+        open_closed: str,
+    ) -> ProteinSequence | None:
+        """Translate the cDNA portion of an insert and map the coordinates back.
+
+        The insert sequence is sliced between the cDNA start and end
+        coordinates and the resulting fragment is translated with the legacy
+        open/closed mode. The resolved coordinates are remapped from the
+        fragment coordinates into the coordinates of the full insert sequence,
+        and the peptide mass of the translated sequence is attached, as in the
+        legacy translateInsertCDNA routine.
+
+        :param insert_sequence: DNA sequence of the insert.
+        :param cdna_start: one based inclusive start coordinate of the cDNA
+            portion within the insert sequence.
+        :param cdna_end: one based inclusive end coordinate of the cDNA
+            portion within the insert sequence.
+        :param open_closed: legacy open/closed mode string, as in the legacy
+            translateInsertCDNA routine.
+        :return: ProteinSequence carrying the translated cDNA with the
+            coordinates mapped into the insert sequence, or None when the mode
+            resolves no open reading frame.
+        """
+        cdna_sequence = SequenceService.find_insert_cdna(insert_sequence, cdna_start, cdna_end)
+        new_protein_sequence = SequenceService.translate_all(cdna_sequence, open_closed)
+        if not new_protein_sequence:
+            # No frame resolved an open reading frame, so there is nothing to
+            # translate.
+            return None
+
+        new_start = cdna_start + new_protein_sequence.get_seq_start() - 1
+        new_end = new_start + len(new_protein_sequence.get_sequence()) * 3 - 1
+        new_protein_sequence.set_seq_start(new_start)
+        new_protein_sequence.set_seq_end(new_end)
+
+        peptide_mass = SequenceService.calculate_peptide_mass(new_protein_sequence.get_sequence())
+        new_protein_sequence.set_peptide_mass(peptide_mass)
+
+        return new_protein_sequence
+
+    @staticmethod
     def find_vector_ors(sequence: str, frame: int) -> list:
         """Return ORFs in one frame, following the legacy findVectorORFs rules.
 
@@ -861,6 +964,65 @@ class SequenceService:
                 )
 
         return results
+
+    # ------------------------------------------------------------------
+    # Vector sequence assembly
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def linker_from_oligo(insert_sequence: str, primer_sequence: str, linker: str = "") -> str:
+        """Return the linker sequence that precedes an insert on a primer.
+
+        The legacy routine walked the trailing portion of a primer sequence
+        after a cloning site and collected the leading bases of the primer
+        until the remaining primer sequence matched the start of the insert
+        sequence, which is the portion between the primer and the insert.
+
+        :param insert_sequence: DNA sequence of the insert.
+        :param primer_sequence: trailing portion of the primer sequence after
+            the cloning site.
+        :param linker: accumulated linker sequence, used while recursing.
+        :return: the linker sequence that precedes the insert, as in the
+            legacy routine. An empty string means the insert starts at the
+            primer sequence itself.
+        """
+        if (insert_sequence or "").find(primer_sequence) != 0:
+            return SequenceService.linker_from_oligo(insert_sequence, primer_sequence[1:], linker + primer_sequence[0])
+        return linker
+
+    @staticmethod
+    def construct_recombination_vector(parent_vector: str, insert_parent_vector: str) -> str:
+        """Assemble a recombination vector by replacing its LoxP site.
+
+        The legacy constructRecombSequence routine replaced the single LoxP
+        site of a parent vector with the portion of an insert parent vector
+        that lies between its two LoxP sites, flanked by the LoxP sites
+        themselves, so the assembled vector remains a recombination vector.
+
+        :param parent_vector: DNA sequence of the parent vector holding a
+            single LoxP site.
+        :param insert_parent_vector: DNA sequence of the insert parent vector
+            holding the insert between two LoxP sites.
+        :return: the assembled recombination vector sequence.
+        :failure: raises ValueError when a sequence is empty, when the parent
+            vector holds no LoxP site, or when it holds more than one.
+        """
+        parent = (parent_vector or "").upper()
+        insert_parent = (insert_parent_vector or "").upper()
+
+        if len(parent.strip()) == 0:
+            raise ValueError("Empty parent vector sequence.")
+        if len(insert_parent.strip()) == 0:
+            raise ValueError("Empty insert parent vector sequence.")
+
+        if parent.count(_LOXP_SEQUENCE) > 1:
+            raise ValueError("LOXP found more than once on parent vector sequence")
+        if parent.count(_LOXP_SEQUENCE) == 0:
+            raise ValueError("LOXP sites not found on parent vector sequence")
+
+        insert_start = insert_parent.find(_LOXP_SEQUENCE) + len(_LOXP_SEQUENCE)
+        insert_end = insert_parent.rfind(_LOXP_SEQUENCE)
+        return parent.replace(_LOXP_SEQUENCE, _LOXP_SEQUENCE + insert_parent[insert_start:insert_end].lower() + _LOXP_SEQUENCE)
 
     # ------------------------------------------------------------------
     # Restriction analysis

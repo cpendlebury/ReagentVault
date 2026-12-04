@@ -16,6 +16,7 @@ from Bio.Restriction import AllEnzymes, BstXI, EcoRI
 
 from app.services.sequence_service import (
     DNA_FEATURE_TYPES,
+    _LOXP_SEQUENCE as _LOXP,
     _TRIPHLET_TABLE as _CODON_TABLE,
     PROTEIN_FEATURE_TYPES,
     RNA_FEATURE_TYPES,
@@ -445,3 +446,80 @@ def test_find_restriction_sites_rejects_unknown_enzyme():
     """Restriction analysis rejects enzyme names that are not in the known set."""
     with pytest.raises(ValueError):
         SequenceService.find_restriction_sites("GAATTC", linear=True, enzymes=["NotARealEnzyme"])
+
+
+# ---------------------------------------------------------------------
+# Vector sequence assembly and insert translation
+# ---------------------------------------------------------------------
+
+
+def test_linker_from_oligo_returns_empty_linker_for_matching_primer():
+    """The linker is empty when the insert sequence starts with the primer."""
+    assert SequenceService.linker_from_oligo("GTACAAAAAA", "GTACAAAAAA") == ""
+
+
+def test_linker_from_oligo_returns_full_primer_when_not_found():
+    """The whole primer is the linker when the insert does not start with it."""
+    assert SequenceService.linker_from_oligo("AAAACCCC", "GGGGTTTT") == "GGGGTTTT"
+
+
+def test_linker_from_oligo_accumulates_leading_primer_bases():
+    """The linker carries the leading primer bases that precede the insert."""
+    assert SequenceService.linker_from_oligo("ATGAAATAA", "TGAAATAA") == "TGAAATA"
+
+
+def test_construct_recombination_vector_replaces_lop_with_donor_insert():
+    """The LoxP site of the parent vector is replaced by the donor insert."""
+    parent = "AAAA" + _LOXP + "CCCC"
+    donor = "GGGG" + _LOXP + "TTTT" + _LOXP + "GGGG"
+    expected = "AAAA" + _LOXP + "tttt" + _LOXP + "CCCC"
+    assert SequenceService.construct_recombination_vector(parent, donor) == expected
+
+
+def test_construct_recombination_vector_rejects_parent_without_lop():
+    """A parent vector without a LoxP site cannot be assembled."""
+    donor = "GGGG" + _LOXP + "TTTT" + _LOXP + "GGGG"
+    with pytest.raises(ValueError):
+        SequenceService.construct_recombination_vector("AAAACCCC", donor)
+
+
+def test_construct_recombination_vector_rejects_parent_with_two_lops():
+    """A parent vector holding two LoxP sites cannot be assembled."""
+    with pytest.raises(ValueError):
+        SequenceService.construct_recombination_vector(
+            "AAAA" + _LOXP + _LOXP + "CCCC",
+            "GGGG" + _LOXP + "TTTT" + _LOXP + "GGGG",
+        )
+
+
+def test_construct_recombination_vector_rejects_empty_parent():
+    """An empty parent vector sequence is refused."""
+    with pytest.raises(ValueError):
+        SequenceService.construct_recombination_vector("", "GGGG" + _LOXP + "TTTT" + _LOXP + "GGGG")
+
+
+def test_find_insert_cdna_slices_between_one_based_inclusive_bounds():
+    """The cDNA slice starts before the start coordinate and ends at the end one."""
+    assert SequenceService.find_insert_cdna("GGGGATGAAATAACCCC", 5, 13) == "ATGAAATAA"
+    assert SequenceService.find_insert_cdna("GGGGATGAAATAACCCC", 5, 4) == ""
+
+
+def test_translate_insert_cdna_translates_sliced_cdna_and_maps_coordinates():
+    """The cDNA fragment is translated and the coordinates are mapped into the insert."""
+    insert = "GGGGATGAAATAACCCC"
+    result = SequenceService.translate_insert_cdna(insert, 5, 13, "closed with atg")
+    assert result is not None
+    assert result.get_sequence() == "MK*"
+    assert result.get_frame() == 1
+    assert result.get_seq_start() == 5
+    assert result.get_seq_end() == 13
+    assert result.get_peptide_mass() == pytest.approx(SequenceService.calculate_peptide_mass("MK*"), abs=0.0005)
+    # Biopython cross-check of the translated residue mass, in kilodaltons.
+    assert result.get_peptide_mass() == pytest.approx(molecular_weight("MK", "protein") / 1000, abs=0.0005)
+
+
+def test_translate_insert_cdna_returns_none_when_no_open_reading_frame_resolves():
+    """An open translation that meets a stop discards the sequence, as in the legacy code."""
+    insert = "GGGGATGAAATAACCCC"
+    assert SequenceService.translate_insert_cdna(insert, 5, 13, "open with atg") is None
+    assert SequenceService.translate_insert_cdna(insert, 5, 4, "closed with atg") is None

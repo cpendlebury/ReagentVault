@@ -27,7 +27,7 @@ conventions and limitations below were established by a validity review
 | ORF scanning (`findVectorORFs`) | Ported | Two regression tests. |
 | Restriction analysis | Ported; linear and circular maps | Biopython `Bio.Restriction`; regression and cross-check tests. |
 | Sequence features and annotations | Ported (model and feature types); storage and scoping pending | Unit tests. |
-| Vector construction, primer mapping, export | Partial; vector reading frames ported | Unit tests. |
+| Vector construction, primer mapping, export | Partial; vector sequence assembly and insert/cDNA translation ported | Unit tests. |
 
 No parity test has yet compared ReagentVault output with legacy OpenFreezer
 output for the same input. That is the next verification step, and it needs a
@@ -37,6 +37,21 @@ worked example from the legacy system.
 
 Every convention is a contract. Changing one changes results, so each change
 must update this document and the tests.
+
+### Vector sequence assembly
+
+- A recombination vector is assembled by replacing the single LoxP site of a
+  parent vector with the portion of an insert parent vector that lies between
+  its two LoxP sites, flanked by the LoxP sites themselves, as in the legacy
+  `constructRecombSequence` routine.
+- A primer derived linker is the leading portion of a primer sequence that
+  precedes the insert sequence; the legacy `linker_from_oligo` routine collects
+  it by walking the primer until the remaining primer sequence matches the
+  start of the insert sequence.
+- Insert translation slices the insert sequence between the one based
+  inclusive cDNA start and end coordinates and translates the fragment with the
+  legacy open/closed mode; the resolved coordinates are mapped back into the
+  full insert sequence.
 
 ### Molecular weight
 
@@ -214,6 +229,9 @@ is still pending.
   equivalent yet.
 - Overlapping restriction sites keep the behaviour of Biopython 1.88, as in the
   legacy analysis; the overlapping-site limitation is tracked as an open item.
+- Vector sequence assembly currently covers the LoxP recombination replacement
+  and the primer derived linkers. Assembly from restriction sites, the Gateway
+  entry and expression vectors, and primer mapping are pending.
 
 ## Verification
 
@@ -229,6 +247,11 @@ Tests are in `tests/test_sequence_service.py`. They have two kinds:
 A cross-check does not prove that a convention is the right one for a given
 lab. The convention choice is documented above so that a lab can decide.
 
+The insert translation cross-check compares the peptide mass of a translated
+cDNA fragment with Biopython's protein mass under the same residue masses, and
+the assembled sequences are covered by regression tests with hand computed
+reference values.
+
 ## Remaining scientific work
 
 From the checklist in the formal plan, section 13:
@@ -239,10 +262,22 @@ From the checklist in the formal plan, section 13:
 - Parity testing against legacy output for a worked example.
 - Confirmation of the legacy Tm formula against the User Guide.
 - RNA molecular weight (`calculateMW_RNA`).
-- Vector construction, oligo mapping, and GenBank and FASTA export.
+- Vector construction beyond the ported LoxP recombination replacement and
+  primer derived linkers, oligo map generation, sequencing primer mapping,
+  vector oligo output, GenBank and FASTA export, and preview output.
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **Vector sequence assembly and insert translation port.** `SequenceService`
+  now assembles a recombination vector by replacing the parent vector's single
+  LoxP site with the portion of the insert parent vector between its two LoxP
+  sites, derives primer linkers with the legacy `linker_from_oligo` walk, slices
+  an insert between its cDNA coordinates, translates the fragment, maps the
+  resolved coordinates back into the full insert sequence, and attaches the
+  peptide mass. Regression tests cover the LoxP replacement, the linkers, and
+  the insert translation; the translated peptide mass is cross-checked with
+  Biopython.
 
 - **Vector reading frame calculation port.** `SequenceService.find_vector_frames`
   returns the open reading frames of a vector in forward and reverse
