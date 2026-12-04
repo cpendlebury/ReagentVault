@@ -27,7 +27,10 @@ is sound.
 | Login rate limiting, HTTPS, secure cookies | Not started |
 | DNA calculations (GC, MW, Tm, reverse complement) | Ported with documented conventions |
 | Translation and peptide mass | Partly ported; parity not yet tested |
-| ORF scanning, restriction analysis, features, vector construction | Not started |
+| ORF scanning and frame report, splice ORFs, restriction analysis and map output, sequence features | Ported as pure functions in `SequenceService`; no API routes yet |
+| LoxP recombination assembly, non-recombinant assembly (non-degenerate sites), insert translation | Ported as pure functions; hybrid and degenerate sites, entry and expression vectors pending |
+| Oligo map, sequencing primer mapping, GenBank and FASTA export content | Ported as pure functions; database wiring and the map drawing pending |
+| Vector map drawing, hybrid and degenerate cloning sites | Not started |
 | Docker and deployment | Not started |
 | Frontend | Not started |
 
@@ -56,7 +59,7 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 58 tests and all pass.
+The suite has 154 tests and all pass.
 
 ## Documentation
 

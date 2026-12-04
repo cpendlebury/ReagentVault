@@ -26,7 +26,7 @@ The suite has 154 tests at the time of writing. The test files are:
 | `test_csrf_and_cli.py` | The CSRF token flow with CSRF enabled, and the `create-user` command. |
 | `test_reagents_api.py` | Reagent types, reagents, nested and standalone chemical records. |
 | `test_locations_api.py` | Containers, wells, preps. |
-| `test_sequence_service.py` | Sequence calculations, regression and Biopython cross-checks. |
+| `test_sequence_service.py` | Sequence calculations, reading frames and splice ORFs, restriction output, vector construction, export content; regression and Biopython cross-checks. |
 
 Most API tests run with CSRF disabled, through `TestingConfig`, so they test
 behaviour rather than the token machinery. `test_csrf_and_cli.py` runs the

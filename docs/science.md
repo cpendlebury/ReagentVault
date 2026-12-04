@@ -27,7 +27,14 @@ conventions and limitations below were established by a validity review
 | ORF scanning (`findVectorORFs`) | Ported | Regression tests; reverse-frame report, overlap labels, and splice ORFs ported. |
 | Restriction analysis | Ported; linear and circular maps; band and full analysis output ported | Biopython `Bio.Restriction`; regression and cross-check tests. |
 | Sequence features and annotations | Ported (model and feature types); storage and scoping pending | Unit tests. |
-| Vector construction, primer mapping, export | Partial; vector sequence assembly, insert/cDNA translation, oligo map, sequencing primer mapping, and the GenBank and FASTA export content are ported | Unit tests. |
+| Translation, codons with N | Ported; such codons translate to X so coordinates stay aligned | Unit tests on hand-built sequences |
+| Splice ORFs (`getSpliceORFs`) | Ported; coordinates mapped back to the original vector | Hand-derived coordinates on a constructed donor and acceptor pair |
+| LoxP recombination assembly | Ported | Regression tests with hand-computed sequences |
+| Non-recombinant assembly, non-degenerate sites | Ported; hybrid and degenerate sites pending | Hand-derived sequences; Biopython search positions |
+| Oligo map, sequencing primer mapping, GenBank and FASTA content | Ported as content and drawing kernels; database wiring pending | Unit tests; GenBank and FASTA parsed with Biopython |
+| Hybrid and degenerate cloning sites | Not ported | — |
+| Entry and expression vector construction | Not ported | — |
+| Vector map drawing (`drawMap`, `drawMap2`) | Not ported | — |
 
 No parity test has yet compared ReagentVault output with legacy OpenFreezer
 output for the same input. That is the next verification step, and it needs a
@@ -281,15 +288,18 @@ corrected rather than reproduced.
 
 From the checklist in the formal plan, section 13:
 
-- ORF scanning (`findVectorORFs`, legacy lines 278–350), now ported in
-  `SequenceService.find_vector_ors` with two regression tests, and the
-  remaining gap noted below.
-- Parity testing against legacy output for a worked example.
+- Parity testing against legacy output for a worked example. The legacy code
+  is Python 2 and imports MySQLdb, so it cannot run in this environment.
 - Confirmation of the legacy Tm formula against the User Guide.
 - RNA molecular weight (`calculateMW_RNA`).
-- Vector construction beyond the ported LoxP recombination replacement and
-  primer derived linkers, the GenBank and FASTA export content, and preview
-  output.
+- Hybrid cloning sites. The legacy `hybrid` method is defined twice, and the
+  second definition replaces the first. The intended behaviour needs a decision.
+- Degenerate cloning sites (`getHybridDegenerate` and its overhang checks).
+- Entry and expression vector construction (`entryVectorSequence`,
+  `expressionVectorSequence`).
+- The vector map drawing (`drawMap`, `drawMap2`), to be verified with geometry
+  tests and then golden images.
+- Database wiring for the oligo, primer, GenBank, FASTA and assembly inputs.
 - Typed reagents with type-specific properties.
 
 ## Change log
