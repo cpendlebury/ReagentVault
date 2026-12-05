@@ -32,7 +32,8 @@ conventions and limitations below were established by a validity review
 | LoxP recombination assembly | Ported | Regression tests with hand-computed sequences |
 | Non-recombinant assembly, non-degenerate sites | Ported; hybrid and degenerate sites pending | Hand-derived sequences; Biopython search positions |
 | Oligo map, sequencing primer mapping, GenBank and FASTA content | Ported as content and drawing kernels; database wiring pending | Unit tests; GenBank and FASTA parsed with Biopython |
-| Hybrid and degenerate cloning sites | Not ported | — |
+| Hybrid cloning sites (with optional linkers) | Ported; degenerate sites and the legacy 5' fallback pending | Hand-derived sequences; junction from Biopython cut markers |
+| Degenerate cloning sites | Not ported | — |
 | Entry and expression vector construction | Not ported | — |
 | Vector map drawing (`drawMap`, `drawMap2`) | Not ported | — |
 
@@ -292,9 +293,8 @@ From the checklist in the formal plan, section 13:
   is Python 2 and imports MySQLdb, so it cannot run in this environment.
 - Confirmation of the legacy Tm formula against the User Guide.
 - RNA molecular weight (`calculateMW_RNA`).
-- Hybrid cloning sites. The legacy `hybrid` method is defined twice, and the
-  second definition replaces the first. The intended behaviour needs a decision.
-- Degenerate cloning sites (`getHybridDegenerate` and its overhang checks).
+- Degenerate cloning sites, and the legacy fallback that searches for the
+  hybrid 5' sequence in the parent.
 - Entry and expression vector construction (`entryVectorSequence`,
   `expressionVectorSequence`).
 - The vector map drawing (`drawMap`, `drawMap2`), to be verified with geometry
@@ -303,6 +303,22 @@ From the checklist in the formal plan, section 13:
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **Hybrid cloning sites, with optional linkers.** `construct_hybrid_vector`
+  ports the legacy hybrid routine for the three combinations of hybrid and plain
+  sites, with linkers optional and empty by default. `_hybrid_junction` builds
+  each junction from the elucidated enzyme sites: the left enzyme's flank, the
+  shared overhang, and the right enzyme's flank. Biopython's cut markers give the
+  overhang directly, so the legacy slice arithmetic, which assumed equal flanks,
+  is not used. Linkers are supported because the lab code uses them. Stored
+  5' and 3' linker properties, and primer-derived linkers, are passed into the
+  construction routines. Two legacy defects are not carried over. In the two
+  hybrid case the 3' site was copied as well as replaced, and the checks for a
+  site at position 0 rejected valid sites. A legacy call in
+  `vector_sequence.py` passes the insert linker list in place of the reverse
+  flag of the non-recombinant routine. That call has not been run, so the bug is
+  a finding from reading the code, not a tested result. Degenerate sites and the
+  legacy fallback for the hybrid 5' sequence are not ported.
 
 - **Non-recombinant vector construction, non-degenerate sites.**
   `construct_non_recombinant_vector` ports the legacy

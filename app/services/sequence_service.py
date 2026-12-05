@@ -1466,6 +1466,157 @@ class SequenceService:
         return parent[:parent_five_cut] + insert_region + parent[parent_three_cut:]
 
     @staticmethod
+    def _elucidate_parts(enzyme) -> tuple[str, str, str]:
+        """Split an enzyme's elucidated site into flank, overhang, and flank.
+
+        Biopython marks the two cut positions with "^" and "_". The overhang is
+        the text between them. The left flank is the text before the first mark
+        and the right flank the text after the second, whichever strand is cut
+        first.
+
+        :param enzyme: Biopython enzyme object.
+        :return: (left flank, overhang, right flank) of the top strand.
+        """
+        marked = enzyme.elucidate()
+        marks = [index for index, char in enumerate(marked) if char in "^_"]
+        first, second = marks[0], marks[1]
+        return marked[:first], marked[first + 1 : second], marked[second + 1 :]
+
+    @staticmethod
+    def _hybrid_junction(left_enzyme: str, right_enzyme: str) -> str:
+        """Return the hybrid junction sequence made from two compatible enzymes.
+
+        The junction is the left enzyme's flank, the shared overhang, and the
+        right enzyme's flank, read on the top strand. Biopython marks the cut
+        positions in the elucidated site with "^" and "_", and the overhang lies
+        between the two marks whichever way the enzyme cuts. The flanks are the
+        text before the first mark and after the second, so the junction is
+        found without assuming that the flanks have equal length.
+
+        :param left_enzyme: enzyme whose flank lies on the upstream side.
+        :param right_enzyme: enzyme whose flank lies on the downstream side.
+        :return: the hybrid junction sequence, upper case.
+        :failure: raises VectorConstructionError when the two enzymes do not
+            share an overhang or are not compatible ends.
+        """
+        left = _cloning_enzyme(left_enzyme)
+        right = _cloning_enzyme(right_enzyme)
+        if left.is_ambiguous() or right.is_ambiguous():
+            raise NotImplementedError("Degenerate cloning sites are not yet ported.")
+        if right not in left.compatible_end() or left.ovhgseq != right.ovhgseq:
+            raise VectorConstructionError(
+                "Cloning sites " + left_enzyme + " and " + right_enzyme + " cannot be hybridized."
+            )
+        left_flank, overhang, _ = SequenceService._elucidate_parts(left)
+        _, _, right_flank = SequenceService._elucidate_parts(right)
+        return (left_flank + overhang + right_flank).upper()
+
+    @staticmethod
+    def construct_hybrid_vector(
+        parent_vector: str,
+        insert: str,
+        five_prime_site,
+        three_prime_site,
+        five_prime_linker: str = "",
+        three_prime_linker: str = "",
+    ) -> str:
+        """Assemble a vector from a parent and an insert joined by hybrid sites.
+
+        A hybrid site is a pair of enzymes whose overhangs match, written as a
+        tuple (vector side, insert side) for the 5' site, and (insert side, vector
+        side) for the 3' site. The junction it forms is made by
+        _hybrid_junction. A plain site is a single enzyme name, which must be
+        used as it is on the vector. The legacy hybrid routine handled the three
+        combinations, and they are handled here in the same way:
+
+        - 5' hybrid with a plain 3' site: the vector's 5' site is replaced by the
+          5' junction and the 3' site is kept.
+        - 5' and 3' hybrid: both vector sites are replaced by their junctions.
+        - plain 5' site with 3' hybrid: the 3' site is replaced by its junction
+          and the 5' site is kept.
+
+        Linkers are optional. They are placed at the junctions, between the
+        junction and the insert, as the legacy routine did. Empty linkers give
+        the junctions directly against the insert.
+
+        Two legacy defects are not carried over. In the two-hybrid case the 3'
+        site was copied as well as replaced, so the 3' site appeared twice. The
+        legacy checks for a site at position 0 also rejected valid sites, which
+        now pass.
+
+        The insert region is returned in lower case, as in the legacy routine
+        for the 5' hybrid case. The parent is returned in upper case.
+
+        Degenerate and entry-type sites are not ported here and raise
+        NotImplementedError. The legacy fallback that searches for the hybrid 5'
+        sequence in the parent is not ported, because it works around one
+        backbone and needs a decision before it is generalized.
+
+        :param parent_vector: DNA sequence of the parent vector.
+        :param insert: DNA sequence of the insert.
+        :param five_prime_site: plain enzyme name, or a (vector, insert) tuple.
+        :param three_prime_site: plain enzyme name, or an (insert, vector) tuple.
+        :param five_prime_linker: sequence placed between the 5' junction and
+            the insert; empty for none.
+        :param three_prime_linker: sequence placed between the insert and the 3'
+            junction; empty for none.
+        :return: the assembled vector sequence.
+        :failure: raises VectorConstructionError when the sites cannot be placed
+            or hybridized, when the 5' site lies after the 3' site, or when neither
+            end is a hybrid. Raises NotImplementedError for degenerate sites.
+        """
+        parent = "".join((parent_vector or "").split()).upper()
+        insert_seq = "".join((insert or "").split()).lower()
+        if not parent:
+            raise VectorConstructionError("Empty parent vector sequence.")
+        if not insert_seq:
+            raise VectorConstructionError("Empty insert sequence.")
+
+        five_hybrid = isinstance(five_prime_site, tuple)
+        three_hybrid = isinstance(three_prime_site, tuple)
+        if not five_hybrid and not three_hybrid:
+            raise VectorConstructionError("A hybrid site is required at one or both ends.")
+
+        five_vector = five_prime_site[0] if five_hybrid else five_prime_site
+        three_vector = three_prime_site[1] if three_hybrid else three_prime_site
+
+        five_enzyme = _cloning_enzyme(five_vector)
+        three_enzyme = _cloning_enzyme(three_vector)
+        if five_enzyme.is_ambiguous() or three_enzyme.is_ambiguous():
+            raise NotImplementedError("Degenerate cloning sites are not yet ported.")
+
+        five_site_seq = five_enzyme.site
+        three_site_seq = three_enzyme.site
+        five_index = parent.find(five_site_seq)
+        three_index = parent.find(three_site_seq)
+        if five_index < 0 or three_index < 0:
+            raise VectorConstructionError("Cloning sites not found on the parent vector.")
+        if five_index > three_index:
+            raise VectorConstructionError("5' site occurs after 3' site on the parent vector.")
+
+        if five_hybrid:
+            five_junction = SequenceService._hybrid_junction(five_prime_site[0], five_prime_site[1])
+        else:
+            five_junction = five_site_seq
+
+        pre_sequence = parent[:five_index]
+        if three_hybrid:
+            three_junction = SequenceService._hybrid_junction(three_prime_site[0], three_prime_site[1])
+            post_sequence = parent[three_index + len(three_site_seq) :]
+            tail = three_junction + post_sequence
+        else:
+            tail = parent[three_index:]
+
+        return (
+            pre_sequence
+            + five_junction
+            + (five_prime_linker or "")
+            + insert_seq
+            + (three_prime_linker or "")
+            + tail
+        )
+
+    @staticmethod
     def construct_recombination_vector(parent_vector: str, insert_parent_vector: str) -> str:
         """Assemble a recombination vector by replacing its LoxP site.
 

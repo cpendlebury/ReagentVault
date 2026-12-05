@@ -1205,3 +1205,79 @@ def test_construct_non_recombinant_vector_refuses_degenerate_sites():
     """Degenerate sites are not assembled without their overhang checks, so they raise NotImplementedError."""
     with pytest.raises(NotImplementedError):
         SequenceService.construct_non_recombinant_vector(_NONRECOMB_PARENT, _NONRECOMB_INSERT, "BciT130I", "BamHI")
+
+
+# ---------------------------------------------------------------------
+# Hybrid cloning sites
+# ---------------------------------------------------------------------
+
+_HYBRID_PARENT = "AAAA" + "GTCGAC" + "CCCC" + "CTCGAG" + "AAAA"
+
+
+def test_hybrid_junction_joins_compatible_enzymes_by_their_flanks_and_overhang():
+    """The SalI and XhoI junction is G, the shared TCGA overhang, then G."""
+    assert SequenceService._hybrid_junction("SalI", "XhoI") == "GTCGAG"
+
+
+def test_hybrid_junction_of_an_enzyme_with_itself_is_its_site():
+    """Joining an enzyme to itself reproduces its site, including a 3' overhang enzyme."""
+    assert SequenceService._hybrid_junction("EcoRI", "EcoRI") == "GAATTC"
+    assert SequenceService._hybrid_junction("PstI", "PstI") == "CTGCAG"
+
+
+def test_hybrid_junction_refuses_enzymes_with_different_overhangs():
+    """EcoRI (AATT) and SalI (TCGA) cannot be hybridized."""
+    with pytest.raises(VectorConstructionError):
+        SequenceService._hybrid_junction("EcoRI", "SalI")
+
+
+def test_construct_hybrid_vector_five_prime_hybrid_with_plain_three_prime_site():
+    """The vector's 5' site is replaced by the junction, and the 3' site is kept."""
+    result = SequenceService.construct_hybrid_vector(_HYBRID_PARENT, "TTTT", ("SalI", "XhoI"), "XhoI")
+    assert result == "AAAAGTCGAGttttCTCGAGAAAA"
+
+
+def test_construct_hybrid_vector_places_linkers_at_the_junctions():
+    """Linkers sit between each junction and the insert."""
+    result = SequenceService.construct_hybrid_vector(_HYBRID_PARENT, "TTTT", ("SalI", "XhoI"), "XhoI", "GG", "CC")
+    assert result == "AAAAGTCGAGGGttttCCCTCGAGAAAA"
+
+
+def test_construct_hybrid_vector_both_ends_hybrid_replaces_both_vector_sites_once():
+    """With hybrid sites at both ends, each vector site is replaced once, not copied."""
+    result = SequenceService.construct_hybrid_vector(_HYBRID_PARENT, "TTTT", ("SalI", "XhoI"), ("SalI", "XhoI"))
+    assert result == "AAAAGTCGAGttttGTCGAGAAAA"
+
+
+def test_construct_hybrid_vector_three_prime_hybrid_with_plain_five_prime_site():
+    """The 3' site is replaced by its junction, and the plain 5' site is kept."""
+    parent = "AAAA" + "GAATTC" + "CCCC" + "CTCGAG" + "AAAA"
+    result = SequenceService.construct_hybrid_vector(parent, "TTTT", "EcoRI", ("SalI", "XhoI"))
+    assert result == "AAAAGAATTCttttGTCGAGAAAA"
+
+
+def test_construct_hybrid_vector_accepts_a_site_at_position_zero():
+    """A 5' site at the first base is valid, where the legacy check rejected position zero."""
+    parent = "GTCGAC" + "CCCCCC" + "CTCGAG" + "AAAA"
+    result = SequenceService.construct_hybrid_vector(parent, "TTTT", ("SalI", "XhoI"), "XhoI")
+    assert result == "GTCGAGttttCTCGAGAAAA"
+
+
+def test_construct_hybrid_vector_requires_a_hybrid_site():
+    """Two plain sites are not a hybrid construction and are refused."""
+    with pytest.raises(VectorConstructionError):
+        SequenceService.construct_hybrid_vector(_HYBRID_PARENT, "TTTT", "SalI", "XhoI")
+
+
+def test_construct_hybrid_vector_refuses_missing_and_misordered_sites():
+    """A site missing from the parent, or a 5' site after the 3' site, is refused."""
+    with pytest.raises(VectorConstructionError):
+        SequenceService.construct_hybrid_vector("AAAACCCCCCCTCGAGAAAA", "TTTT", ("SalI", "XhoI"), "XhoI")
+    with pytest.raises(VectorConstructionError):
+        SequenceService.construct_hybrid_vector("AAAACTCGAGCCCCCCGTCGACAAAA", "TTTT", ("SalI", "XhoI"), "XhoI")
+
+
+def test_construct_hybrid_vector_refuses_degenerate_sites():
+    """Degenerate sites raise NotImplementedError, as in the non-recombinant construction."""
+    with pytest.raises(NotImplementedError):
+        SequenceService.construct_hybrid_vector(_HYBRID_PARENT, "TTTT", ("BciT130I", "XhoI"), "XhoI")
