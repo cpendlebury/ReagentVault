@@ -1201,10 +1201,21 @@ def test_construct_non_recombinant_vector_refuses_unknown_enzyme_and_empty_input
         SequenceService.construct_non_recombinant_vector(_NONRECOMB_PARENT, _NONRECOMB_INSERT, "EcoRI", None)
 
 
-def test_construct_non_recombinant_vector_refuses_degenerate_sites():
-    """Degenerate sites are not assembled without their overhang checks, so they raise NotImplementedError."""
-    with pytest.raises(NotImplementedError):
-        SequenceService.construct_non_recombinant_vector(_NONRECOMB_PARENT, _NONRECOMB_INSERT, "BciT130I", "BamHI")
+_DEGENERATE_PARENT = "AAAA" + "ACCAGGT" + "CCCC" + "ACCAGGT" + "AAAA"
+
+
+def test_construct_non_recombinant_vector_accepts_degenerate_sites_with_matching_overhangs():
+    """A degenerate site whose cut bases match on both molecules is assembled, as the legacy overhang check allows."""
+    insert = "GG" + "ACCAGGT" + "TTTT" + "ACCAGGT" + "GG"
+    result = SequenceService.construct_non_recombinant_vector(_DEGENERATE_PARENT, insert, "MabI", "MabI")
+    assert result == "AAAAACCAGGTTTTTACCAGGTAAAA"
+
+
+def test_construct_non_recombinant_vector_refuses_degenerate_sites_with_different_overhangs():
+    """Two sites that match the degenerate pattern but carry different overhang bases are refused."""
+    insert = "GG" + "ACCAGGT" + "TTTT" + "ACCTGGT" + "GG"
+    with pytest.raises(VectorConstructionError, match="3' overhangs"):
+        SequenceService.construct_non_recombinant_vector(_DEGENERATE_PARENT, insert, "MabI", "MabI")
 
 
 # ---------------------------------------------------------------------

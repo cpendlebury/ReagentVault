@@ -1372,6 +1372,25 @@ class SequenceService:
         return linker
 
     @staticmethod
+    def _overhang_at_cut(enzyme, sequence: str, cut_index: int) -> str:
+        """Return the overhang bases that an enzyme leaves at a cut.
+
+        A 5' overhang starts at the cut and reads forward. A 3' overhang ends at
+        the cut and reads back, as in the legacy overhang checks. The length is
+        the enzyme's overhang length, which is the same for every site the
+        enzyme matches.
+
+        :param enzyme: Biopython enzyme object.
+        :param sequence: upper case molecule the cut lies on.
+        :param cut_index: zero based index of the first base after the cut.
+        :return: the overhang bases found in the sequence, upper case.
+        """
+        length = len(enzyme.ovhgseq)
+        if enzyme.is_5overhang():
+            return sequence[cut_index : cut_index + length]
+        return sequence[cut_index - length : cut_index]
+
+    @staticmethod
     def construct_non_recombinant_vector(
         parent_vector: str,
         insert: str,
@@ -1397,9 +1416,9 @@ class SequenceService:
         The case of the insert region is kept from the insert, as the legacy
         code did. The parent is returned in upper case.
 
-        Degenerate cloning sites and hybrid sites are not yet ported. They raise
-        NotImplementedError rather than being assembled without their overhang
-        checks.
+        For degenerate cloning sites the overhangs at the cuts are compared base
+        for base, because the enzyme's pattern does not fix them. Hybrid sites
+        are not ported here.
 
         Two failures return an empty string in the legacy code: no 3' site on the
         parent, and a 3' cut at the first base. Both now raise, and a 3' cut at
@@ -1413,8 +1432,8 @@ class SequenceService:
         :return: the assembled vector sequence.
         :failure: raises VectorConstructionError when a sequence is empty, a site
             is unknown or absent from either molecule, the 5' cut lies after the
-            3' cut on the parent, or the 5' cut lies after the 3' cut on the
-            insert. Raises NotImplementedError for degenerate sites.
+            3' cut on the parent or on the insert, or, for degenerate sites, the
+            overhangs at the cuts differ.
         """
         if not five_prime_enzyme or not three_prime_enzyme:
             raise VectorConstructionError("Both cloning site enzymes are required.")
@@ -1428,8 +1447,7 @@ class SequenceService:
 
         five_enzyme = _cloning_enzyme(five_prime_enzyme)
         three_enzyme = _cloning_enzyme(three_prime_enzyme)
-        if five_enzyme.is_ambiguous() or three_enzyme.is_ambiguous():
-            raise NotImplementedError("Degenerate cloning sites are not yet ported.")
+        degenerate = five_enzyme.is_ambiguous() or three_enzyme.is_ambiguous()
 
         linear = five_prime_enzyme == three_prime_enzyme
 
@@ -1461,6 +1479,19 @@ class SequenceService:
         insert_three_last_cut = insert_three[-1] - 1
         if insert_five_cut > insert_three_first_cut:
             raise VectorConstructionError("5' site occurs after 3' site on the insert.")
+
+        if degenerate:
+            # A degenerate site matches several sequences, so two sites can
+            # match the pattern and still carry different overhangs. The bases
+            # at the cut are compared, not the enzyme's overhang pattern.
+            parent_five_overhang = SequenceService._overhang_at_cut(five_enzyme, parent, parent_five_cut)
+            insert_five_overhang = SequenceService._overhang_at_cut(five_enzyme, insert_seq.upper(), insert_five_cut)
+            if parent_five_overhang != insert_five_overhang:
+                raise VectorConstructionError("Incompatible 5' overhangs")
+            parent_three_overhang = SequenceService._overhang_at_cut(three_enzyme, parent, parent_three_cut)
+            insert_three_overhang = SequenceService._overhang_at_cut(three_enzyme, insert_seq.upper(), insert_three_last_cut)
+            if parent_three_overhang != insert_three_overhang:
+                raise VectorConstructionError("Incompatible 3' overhangs")
 
         insert_region = insert_seq[insert_five_cut:insert_three_last_cut]
         return parent[:parent_five_cut] + insert_region + parent[parent_three_cut:]

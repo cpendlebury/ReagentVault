@@ -30,10 +30,10 @@ conventions and limitations below were established by a validity review
 | Translation, codons with N | Ported; such codons translate to X so coordinates stay aligned | Unit tests on hand-built sequences |
 | Splice ORFs (`getSpliceORFs`) | Ported; coordinates mapped back to the original vector | Hand-derived coordinates on a constructed donor and acceptor pair |
 | LoxP recombination assembly | Ported | Regression tests with hand-computed sequences |
-| Non-recombinant assembly, non-degenerate sites | Ported; hybrid and degenerate sites pending | Hand-derived sequences; Biopython search positions |
+| Non-recombinant assembly, including degenerate sites | Ported; overhangs at degenerate cuts compared on the sequence | Hand-derived sequences; Biopython search positions |
 | Oligo map, sequencing primer mapping, GenBank and FASTA content | Ported as content and drawing kernels; database wiring pending | Unit tests; GenBank and FASTA parsed with Biopython |
 | Hybrid cloning sites (with optional linkers) | Ported; degenerate sites and the legacy 5' fallback pending | Hand-derived sequences; junction from Biopython cut markers |
-| Degenerate cloning sites | Not ported | — |
+| Degenerate cloning sites in hybrid construction | Not ported | — |
 | Entry and expression vector construction | Not ported | — |
 | Vector map drawing (`drawMap`, `drawMap2`) | Not ported | — |
 
@@ -293,8 +293,8 @@ From the checklist in the formal plan, section 13:
   is Python 2 and imports MySQLdb, so it cannot run in this environment.
 - Confirmation of the legacy Tm formula against the User Guide.
 - RNA molecular weight (`calculateMW_RNA`).
-- Degenerate cloning sites, and the legacy fallback that searches for the
-  hybrid 5' sequence in the parent.
+- Degenerate cloning sites in hybrid construction, and the legacy fallback
+  that searches for the hybrid 5' sequence in the parent.
 - Entry and expression vector construction (`entryVectorSequence`,
   `expressionVectorSequence`).
 - The vector map drawing (`drawMap`, `drawMap2`), to be verified with geometry
@@ -303,6 +303,19 @@ From the checklist in the formal plan, section 13:
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **Degenerate cloning sites in non-recombinant construction.**
+  `construct_non_recombinant_vector` no longer rejects degenerate enzymes. For
+  them it compares the overhang bases at the cut on the parent and on the insert,
+  as the legacy overhang check did, and raises `VectorConstructionError` when
+  they differ. The enzyme's pattern does not fix those bases: for MabI, the
+  overhang CCWGG allows CCAGG and CCTGG, which do not anneal. One deviation from
+  the legacy check: for distinct enzymes the legacy code compared the first 3'
+  cut, but the construction uses the last 3' cut, so the check now uses the same
+  cut as the construction. Degenerate sites in hybrid construction, which the
+  legacy `getHybridDegenerate` handled with broken branches, are still pending.
+  That routine builds junctions from the site pattern with IUPAC letters, and a
+  correct version has to read the flanks from the actual molecule.
 
 - **Hybrid cloning sites, with optional linkers.** `construct_hybrid_vector`
   ports the legacy hybrid routine for the three combinations of hybrid and plain
