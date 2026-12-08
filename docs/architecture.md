@@ -70,7 +70,7 @@ do not build HTTP responses.
 | `ReagentService` | Reagent types, reagents, chemical safety records. |
 | `LocationService` | Containers, wells, preps. |
 | `UserService` | User creation, lookup, credential check. |
-| `SequenceService` | DNA and protein calculations, the sequence feature model, restriction analysis, and vector frame calculation. No database state. |
+| `SequenceService` | DNA and protein calculations, the sequence feature model, restriction analysis and map output, reading frames and splice ORFs, vector assembly (LoxP, non-recombinant, hybrid, Gateway), primer and oligo content, and GenBank and FASTA content. No database state. |
 
 ## Models
 
@@ -112,10 +112,16 @@ The reagent, location, and sequence logic is ported from OpenFreezer's Python
 |---|---|
 | `SequenceService.calculate_gc`, `calculate_mw`, `calculate_tm`, `reverse_complement` | `sequence_handler.py` (`DNAHandler`) |
 | `SequenceService.translate`, `translate_all`, `calculate_peptide_mass` | `sequence_handler.py` (`ProteinHandler`) |
-| `SequenceService.find_restriction_sites`, `calculate_digest_bands`, `get_restriction_enzyme` | `cgi/restriction.py`, `cgi/restriction_map.py` |
+| `SequenceService.find_restriction_sites`, `calculate_digest_bands`, `get_restriction_enzyme`, `find_restriction_map_report`, `find_restriction_analysis_text` | `cgi/restriction.py`, `cgi/restriction_map.py` |
+| `SequenceService.find_vector_ors`, `find_vector_frames`, `find_vector_frames_report`, `find_splice_orfs`, `find_splice_orf_report` | `cgi/sequence_handler.py` (`findVectorORFs`), `cgi/vector_frames.py` |
+| `SequenceService.linker_from_oligo`, `construct_recombination_vector`, `construct_non_recombinant_vector`, `construct_hybrid_vector`, `construct_entry_vector`, `construct_expression_vector` | `cgi/sequence_handler.py` (`DNAHandler`) |
+| `SequenceService.find_sequencing_primer_features`, `find_sequencing_primer_map`, `draw_oligo_map` | `cgi/vector_oligos.py`, `cgi/oligos_vector_map.py` |
+| `SequenceService.find_genbank_content`, `find_fasta_content` | `public/Reagent/Reagent_Output_Class.php` (the legacy backend files are absent) |
 | `LocationService` well labelling, container geometry | `well.py`, `container.py` |
 | `ReagentType`, `Reagent` | `reagent.py`, `reagent_handler.py` (generic parts only) |
 | `Chemical` | chemical fields in `reagent_handler.py` |
 
 Parts of OpenFreezer that are not yet ported are listed in
-`docs/science.md` and in the checklist in the formal plan.
+`docs/science.md` and in the checklist in the formal plan. The vector map drawing
+(`drawMap`, `drawMap2`) is not ported. Where the legacy code could not run, or
+had a defect, the port follows the documented behaviour in `docs/science.md`.

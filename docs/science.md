@@ -33,7 +33,6 @@ conventions and limitations below were established by a validity review
 | Non-recombinant assembly, including degenerate sites | Ported; overhangs at degenerate cuts compared on the sequence | Hand-derived sequences; Biopython search positions |
 | Oligo map, sequencing primer mapping, GenBank and FASTA content | Ported as content and drawing kernels; database wiring pending | Unit tests; GenBank and FASTA parsed with Biopython |
 | Hybrid cloning sites (with optional linkers, degenerate sites) | Ported; the legacy 5' fallback pending | Hand-derived sequences; junction from Biopython cut markers and the bases at the cut |
-
 | Gateway entry and expression clones | Ported (BP and LR reactions); no linker support, as in the legacy routines | Hand-derived sequences; chained entry to expression case |
 | Vector map drawing (`drawMap`, `drawMap2`) | Not ported | — |
 
@@ -242,9 +241,12 @@ is still pending.
   equivalent yet.
 - Overlapping restriction sites keep the behaviour of Biopython 1.88, as in the
   legacy analysis; the overlapping-site limitation is tracked as an open item.
-- Vector sequence assembly currently covers the LoxP recombination replacement
-  and the primer derived linkers. Assembly from restriction sites, the Gateway
-  entry and expression vectors, and primer mapping are pending.
+- Vector sequence assembly covers the LoxP recombination replacement with primer
+  derived linkers, non-recombinant assembly (including degenerate sites), hybrid
+  assembly with optional linkers, and Gateway entry and expression clones. Still
+  pending: the legacy fallback for the hybrid 5' sequence, linker placement in
+  Gateway clones, and the vector map drawing. Primer mapping is ported as a
+  content kernel, and its database wiring is pending.
 
 ## Verification
 
@@ -343,9 +345,10 @@ From the checklist in the formal plan, section 13:
   the legacy check: for distinct enzymes the legacy code compared the first 3'
   cut, but the construction uses the last 3' cut, so the check now uses the same
   cut as the construction. Degenerate sites in hybrid construction, which the
-  legacy `getHybridDegenerate` handled with broken branches, are still pending.
-  That routine builds junctions from the site pattern with IUPAC letters, and a
-  correct version has to read the flanks from the actual molecule.
+  legacy `getHybridDegenerate` handled with broken branches, were still pending
+  at this point. The later change to degenerate hybrid junctions resolves them.
+  That routine built junctions from the site pattern with IUPAC letters, and the
+  later version reads the flanks from the actual molecule.
 
 - **Hybrid cloning sites, with optional linkers.** `construct_hybrid_vector`
   ports the legacy hybrid routine for the three combinations of hybrid and plain
