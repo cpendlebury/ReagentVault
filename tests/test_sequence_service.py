@@ -18,7 +18,7 @@ from Bio.Restriction import AllEnzymes, BstXI, EcoRI
 from app.services.sequence_service import (
     DNA_FEATURE_TYPES,
     _LOXP_SEQUENCE as _LOXP,
-    _TRIPHLET_TABLE as _CODON_TABLE,
+    _TRIPLET_TABLE as _CODON_TABLE,
     VectorConstructionError,
     _cloning_enzyme,
     _feature_overlap_label,
@@ -1386,3 +1386,9 @@ def test_construct_expression_vector_refuses_attr1_after_attr2():
     destination = "AAAA" + "TTTCTTGTAC" + "CCCC" + "TTTGTACAAAAAA" + "AAAA"
     with pytest.raises(VectorConstructionError):
         SequenceService.construct_expression_vector(destination, _GW_CLONE)
+
+
+def test_hybrid_junction_refuses_degenerate_enzymes_and_names_the_sequence_based_function():
+    """The pattern junction refuses degenerate enzymes, because their pattern does not fix the overhang."""
+    with pytest.raises(VectorConstructionError, match="_junction_from_molecules"):
+        SequenceService._hybrid_junction("MabI", "MabI")

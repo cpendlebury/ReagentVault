@@ -305,6 +305,17 @@ From the checklist in the formal plan, section 13:
 
 ## Change log
 
+- **Comment policy compliance.** The module header now describes the current
+  port: its role, its direction of control, its conventions for the assembly
+  and splice routines, and its known gaps. `_hybrid_junction` now raises
+  `VectorConstructionError` for degenerate enzymes, where it raised
+  `NotImplementedError` with a message that said degenerate sites were not yet
+  ported. The message now names `_junction_from_molecules`, which handles them.
+  The non-recombinant docstring says hybrid sites are built by
+  `construct_hybrid_vector`. The misspelt `_TRIPHLET_TABLE` is renamed to
+  `_TRIPLET_TABLE`. Two arithmetic spots carry comments on the frame offset and
+  the site start.
+
 - **Gateway entry and expression clones.** `construct_entry_vector` ports the
   legacy `entryVectorSequence` (the BP reaction) and `construct_expression_vector`
   ports `expressionVectorSequence` (the LR reaction). The insert is trimmed to

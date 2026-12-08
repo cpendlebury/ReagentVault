@@ -4,11 +4,15 @@
 # reagents and vectors: nucleotide validation, GC content, molecular weight,
 # melting temperature (legacy approximation and nearest-neighbour), reverse
 # complement, translation, peptide mass, sequence features, restriction
-# analysis, vector reading frames, vector sequence assembly, insert
-# translation, the vector oligo map, and the GenBank export content.
+# analysis and map output, vector reading frames and splice ORFs, vector
+# assembly (LoxP, non-recombinant, hybrid, and Gateway clones), insert
+# translation, primer and oligo mapping, the vector oligo map content and
+# drawing kernel, and the GenBank and FASTA export content.
 #
 # Direction of control: the service exposes pure functions over sequence
-# strings; no database state is consulted and no HTTP route calls it yet.
+# strings and explicit inputs. No database state is consulted, and no HTTP
+# route calls it yet. The database layer that supplies sequences, cloning
+# sites, and linkers will call these functions.
 #
 # Conventions (these are part of the contract, not incidental):
 #   - Molecular weight assumes a linear single stranded oligonucleotide with a
@@ -33,26 +37,35 @@
 #     Circular sequences are searched across the boundary between the last and
 #     the first base. Ambiguous IUPAC recognition sites and degenerate enzymes
 #     are handled by Biopython, as in the legacy analysis.
-#   - Vector sequence assembly replaces the single LoxP site of a parent
+#   - Vector assembly from LoxP sites replaces the single LoxP site of a parent
 #     vector with the portion of an insert parent vector that lies between its
 #     two LoxP sites, flanked by the LoxP sites themselves. The replacement
 #     keeps the flanking LoxP sites so the assembled vector remains a
 #     recombination vector.
+#   - Non-recombinant assembly places the insert between the first 5' site and
+#     the last 3' site of the parent, as the legacy code did. Overhangs at the
+#     cuts of degenerate enzymes are compared on the bases present, because the
+#     enzyme pattern does not fix them.
+#   - Hybrid junctions follow the enzyme pattern for unambiguous enzymes. For
+#     degenerate enzymes they are built from the bases at the cut. Linkers are
+#     placed between each junction and the insert.
+#   - Gateway clones accept no linkers, as in the legacy routines.
+#   - Splice ORFs map coordinates back onto the original vector by reinserting
+#     the removed donor-to-acceptor interval. Reverse ORFs follow the reverse
+#     frame rule: length minus end plus one on the reverse complement.
 #   - The vector oligo map divides a circular vector into unit angle sectors
 #     of 360 degrees divided by the vector length, and draws one arc per
 #     prepared feature.
 #
-# Known gaps: a codon that contains N or another ambiguity code is translated
-# as X rather than resolved to the residue it could encode.
-# RNA calculations and degenerate codon handling are pending. Restriction
-# analysis is not exposed through the API yet. Sequence features are modeled
-# and carried on ProteinSequence; storing them against reagents and scoping
-# them to vector or insert types is pending. Vector frame enumeration and the
-# LoxP recombination assembly with primer derived linkers are ported; vector
-# sequence assembly from restriction sites is pending. Primer mapping, the
-# vector oligo map, and the GenBank export content are ported into this
-# service, but none of them are exposed through the API yet and the database
-# wiring behind the data they consume is pending.
+# Known gaps: a codon containing N or another ambiguity code is translated as
+# X rather than resolved to the residue it could encode. The legacy fallback
+# that searches for the hybrid 5' sequence in the parent is not ported. Linker
+# placement in Gateway clones is undecided. The vector map drawing (drawMap,
+# drawMap2) is not ported, and the oligo map drawing has not been checked
+# against legacy output. RNA calculations are not ported. Storing sequence
+# features against reagents, and scoping them to vector or insert types, is
+# pending. The database wiring behind the oligo, primer, export, and assembly
+# inputs is pending, and the service is not yet exposed through the API.
 
 import io
 import math
@@ -376,7 +389,7 @@ class SequenceFeature:
 
 # Amino acid assigned to each DNA triplet. Mirrors the legacy ProteinHandler
 # codon table, which matches the standard genetic code (NCBI table 1).
-_TRIPHLET_TABLE = {
+_TRIPLET_TABLE = {
     "TTT": "F", "TCT": "S", "TAT": "Y", "TGT": "C", "TTC": "F", "TCC": "S", "TAC": "Y", "TGC": "C",
     "TTA": "L", "TCA": "S", "TAA": "*", "TGA": "*", "TTG": "L", "TCG": "S", "TAG": "*", "TGG": "W",
     "CTT": "L", "CCT": "P", "CAT": "H", "CGT": "R", "CTC": "L", "CCC": "P", "CAC": "H", "CGC": "R",
@@ -467,7 +480,7 @@ def _codon_residue(codon: str) -> str | None:
     """
     if len(codon) < 3:
         return None
-    return _TRIPHLET_TABLE.get(codon, "X")
+    return _TRIPLET_TABLE.get(codon, "X")
 
 
 def _legacy_float_text(value: float) -> str:
@@ -1063,6 +1076,8 @@ class SequenceService:
                 if met_start >= 0:
                     orf = chunk[met_start:] + "*"
                     if len(orf) > 100:
+                        # The chunk index counts amino acids, three nucleotides each, and the
+                        # frame adds the offset of the first codon from the first base.
                         seq_start = (chunk_start + met_start) * 3 + frame
                         seq_end = seq_start + len(orf) * 3 - 1
                         peptide_mass = SequenceService.calculate_peptide_mass(orf)
@@ -1223,6 +1238,7 @@ class SequenceService:
         feature_list = features or []
 
         def is_splice(feature: SequenceFeature, label: str) -> bool:
+            """Return True when a miscellaneous feature carries the given splice label."""
             return feature.get_feature_type().lower() == "miscellaneous" and feature.get_feature_name().lower() == label
 
         donors = sorted((f.get_feature_start(), f.get_feature_end()) for f in feature_list if is_splice(f, "splice donor"))
@@ -1434,7 +1450,7 @@ class SequenceService:
 
         For degenerate cloning sites the overhangs at the cuts are compared base
         for base, because the enzyme's pattern does not fix them. Hybrid sites
-        are not ported here.
+        are built by construct_hybrid_vector.
 
         Two failures return an empty string in the legacy code: no 3' site on the
         parent, and a 3' cut at the first base. Both now raise, and a 3' cut at
@@ -1543,13 +1559,16 @@ class SequenceService:
         :param left_enzyme: enzyme whose flank lies on the upstream side.
         :param right_enzyme: enzyme whose flank lies on the downstream side.
         :return: the hybrid junction sequence, upper case.
-        :failure: raises VectorConstructionError when the two enzymes do not
-            share an overhang or are not compatible ends.
+        :failure: raises VectorConstructionError when either enzyme is
+            degenerate, because its pattern does not fix the overhang, or when
+            the two enzymes do not share an overhang or are not compatible ends.
         """
         left = _cloning_enzyme(left_enzyme)
         right = _cloning_enzyme(right_enzyme)
         if left.is_ambiguous() or right.is_ambiguous():
-            raise NotImplementedError("Degenerate cloning sites are not yet ported.")
+            raise VectorConstructionError(
+                "Degenerate sites need the junction built from the bases at the cut; use _junction_from_molecules."
+            )
         if right not in left.compatible_end() or left.ovhgseq != right.ovhgseq:
             raise VectorConstructionError(
                 "Cloning sites " + left_enzyme + " and " + right_enzyme + " cannot be hybridized."
@@ -1576,6 +1595,8 @@ class SequenceService:
             return None
         marked = enzyme.elucidate()
         caret = marked.index("^")
+        # The "_" mark of a 3' overhang lies before the cut but is not a base of
+        # the site, so it is not counted.
         bases_before_cut = caret - marked[:caret].count("_")
         return positions[0] - 1 - bases_before_cut
 

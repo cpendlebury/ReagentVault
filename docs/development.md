@@ -17,7 +17,7 @@ README.md
 python3 -m pytest -q
 ```
 
-The suite has 177 tests at the time of writing. The test files are:
+The suite has 178 tests at the time of writing. The test files are:
 
 | File | Covers |
 |---|---|
@@ -75,11 +75,8 @@ Client plan. Summary of the rules:
    by.
 7. Comments must not hide missing behaviour.
 
-Two places where the code does not yet meet the policy:
+One place where the code does not yet meet the policy:
 
-- `app/services/sequence_service.py` has `_TRIPHLET_TABLE`, a misspelling of
-  "triplet" carried from the first draft. It is used consistently, so it is
-  harmless, but it should be renamed in a single change.
 - The route modules have a few short docstrings without failure modes.
 
 ## Git workflow
