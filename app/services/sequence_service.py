@@ -56,16 +56,21 @@
 #   - The vector oligo map divides a circular vector into unit angle sectors
 #     of 360 degrees divided by the vector length, and draws one arc per
 #     prepared feature.
+#   - The vector map places base p in the span from (p - 1) to p units, so a
+#     feature's arc covers exactly its bases. The legacy map shifted every arc by
+#     one base.
 #
 # Known gaps: a codon containing N or another ambiguity code is translated as
 # X rather than resolved to the residue it could encode. The legacy fallback
 # that searches for the hybrid 5' sequence in the parent is not ported. Linker
-# placement in Gateway clones is undecided. The vector map drawing (drawMap,
-# drawMap2) is not ported, and the oligo map drawing has not been checked
-# against legacy output. RNA calculations are not ported. Storing sequence
-# features against reagents, and scoping them to vector or insert types, is
-# pending. The database wiring behind the oligo, primer, export, and assembly
-# inputs is pending, and the service is not yet exposed through the API.
+# placement in Gateway clones is undecided. The vector map has its circle,
+# unit marker, and feature arcs ported; its feature labels, legend, and the
+# drawMap2 routine are not. The map drawings have not been checked against
+# legacy output, and features across the origin of a circular vector are not
+# drawn. RNA calculations are not ported. Storing sequence features against
+# reagents, and scoping them to vector or insert types, is pending. The
+# database wiring behind the oligo, primer, export, and assembly inputs is
+# pending, and the service is not yet exposed through the API.
 
 import io
 import math
@@ -562,6 +567,15 @@ _GATEWAY_ATTP2_MIDDLE = "CTTGTAC"
 _GATEWAY_ATTP2_END = "AAAGTTGGCATTATAA"
 _GATEWAY_ATTR1_CORE = "TTTGTACAAAAAA"
 _GATEWAY_ATTR2_CORE = "TTTCTTGTAC"
+
+# Vector map drawing constants, as in the legacy drawMap routine of
+# vector_map.py: a 1000 by 1000 page with the circle of radius 200 centred at
+# (500, 470), and a line width of 10 for the feature arcs.
+_VECTOR_MAP_PAGE_SIZE = (1000, 1000)
+_VECTOR_MAP_ORIGIN_X = 500.0
+_VECTOR_MAP_ORIGIN_Y = 470.0
+_VECTOR_MAP_RADIUS = 200.0
+_VECTOR_MAP_ARC_WIDTH = 10
 
 class VectorConstructionError(ValueError):
     """Raised when a vector cannot be assembled from its parent and insert.
@@ -1894,6 +1908,132 @@ class SequenceService:
             raise VectorConstructionError("attR1 occurs after attR2 on the destination vector.")
 
         return destination[:replace_start] + clone_region.lower() + destination[replace_end:]
+
+    @staticmethod
+    def vector_map_arc(start: int, end: int, sequence_length: int) -> tuple[float, float]:
+        """Return the start angle and extent, in degrees, of a feature arc on the vector map.
+
+        The map starts at the top of the circle, at 90 degrees, and runs
+        clockwise, so the start angle falls as the sequence advances. Each base
+        occupies one unit angle, 360 divided by the sequence length. Base
+        position p occupies the span from (p - 1) units to p units, so a feature
+        covers exactly its bases from its start to its end, inclusive.
+
+        The legacy routine measured the span from the start position to the end
+        position, which left the first base outside the arc and shifted every
+        arc by one base. That is not carried over.
+
+        :param start: one based inclusive first base of the feature.
+        :param end: one based inclusive last base of the feature, not before start.
+        :param sequence_length: length of the vector in bases.
+        :return: (start angle, extent) in degrees, as ReportLab's arc takes them.
+            The extent is negative because the arc runs clockwise.
+        :failure: raises ValueError when the length is not positive, or when the
+            coordinates are not 1 <= start <= end <= length. A feature across the
+            origin is not supported yet.
+        """
+        if sequence_length <= 0:
+            raise ValueError("Sequence length must be positive.")
+        if not (1 <= start <= end <= sequence_length):
+            raise ValueError("Feature coordinates must satisfy 1 <= start <= end <= sequence length.")
+        unit = 360.0 / sequence_length
+        start_angle = 90.0 - (start - 1) * unit
+        extent = -(end - start + 1) * unit
+        return start_angle, extent
+
+    @staticmethod
+    def vector_map_label_point(angle: float) -> tuple[float, float]:
+        """Return the point just outside the map circle at an angle, for a feature label.
+
+        :param angle: angle in degrees, measured counter clockwise from the positive x axis.
+        :return: (x, y) on the page, 5 units outside the circle.
+        """
+        radius = _VECTOR_MAP_RADIUS + 5
+        radians = math.radians(angle)
+        return (
+            _VECTOR_MAP_ORIGIN_X + radius * math.cos(radians),
+            _VECTOR_MAP_ORIGIN_Y + radius * math.sin(radians),
+        )
+
+    @staticmethod
+    def draw_vector_map_base(canvas: Canvas, sequence_length: int) -> None:
+        """Draw the page size, the circle of the vector, and the position one marker.
+
+        :param canvas: ReportLab canvas the map is drawn onto.
+        :param sequence_length: length of the vector in bases, which must be positive.
+        :return: None.
+        :failure: raises ValueError when the length is not positive.
+        """
+        if sequence_length <= 0:
+            raise ValueError("Sequence length must be positive.")
+        origin_x = _VECTOR_MAP_ORIGIN_X
+        origin_y = _VECTOR_MAP_ORIGIN_Y
+        radius = _VECTOR_MAP_RADIUS
+
+        canvas.setPageSize(_VECTOR_MAP_PAGE_SIZE)
+        canvas.setStrokeColorRGB(0, 0, 0)
+        canvas.saveState()
+        canvas.circle(origin_x, origin_y, radius)
+        canvas.restoreState()
+
+        canvas.setLineWidth(1)
+        canvas.setStrokeColor(black)
+        canvas.setFillColor(black)
+        canvas.saveState()
+        marker = canvas.beginPath()
+        marker.moveTo(origin_x, origin_y + radius + 7)
+        marker.lineTo(origin_x - 5, origin_y + radius + 14)
+        marker.lineTo(origin_x + 5, origin_y + radius + 14)
+        marker.lineTo(origin_x, origin_y + radius + 7)
+        canvas.drawPath(marker, True, True)
+        text = canvas.beginText()
+        text.setStrokeColor(black)
+        text.setFillColor(black)
+        text.setFont("Helvetica-Bold", 16)
+        text.setTextOrigin(origin_x - 5, origin_y + radius + 19)
+        text.textOut("1")
+        canvas.drawText(text)
+        canvas.restoreState()
+
+    @staticmethod
+    def draw_vector_map_arcs(
+        canvas: Canvas,
+        sequence_length: int,
+        features: list[SequenceFeature],
+        feature_colors: dict[str, object],
+    ) -> None:
+        """Draw one coloured arc on the vector map for each feature.
+
+        The arcs are drawn with the legacy line width. Each feature's colour is
+        looked up by its feature type. A feature whose type has no colour is
+        refused, rather than drawn in a default colour that would hide it.
+
+        :param canvas: ReportLab canvas the arcs are drawn onto.
+        :param sequence_length: length of the vector in bases.
+        :param features: features with one based inclusive coordinates.
+        :param feature_colors: mapping of feature type to ReportLab colour.
+        :return: None.
+        :failure: raises ValueError for an invalid feature span or a feature type
+            with no colour.
+        """
+        for feature in features:
+            if feature.get_feature_type() not in feature_colors:
+                raise ValueError("No colour is defined for feature type '" + feature.get_feature_type() + "'.")
+            start_angle, extent = SequenceService.vector_map_arc(
+                feature.get_feature_start(), feature.get_feature_end(), sequence_length,
+            )
+            colour = feature_colors[feature.get_feature_type()]
+            radius = _VECTOR_MAP_RADIUS
+            origin_x = _VECTOR_MAP_ORIGIN_X
+            origin_y = _VECTOR_MAP_ORIGIN_Y
+            path = canvas.beginPath()
+            canvas.setLineWidth(_VECTOR_MAP_ARC_WIDTH)
+            canvas.setLineJoin(1)
+            canvas.setStrokeColor(colour)
+            canvas.saveState()
+            path.arc(origin_x - radius, origin_y - radius, origin_x + radius, origin_y + radius, start_angle, extent)
+            canvas.drawPath(path)
+            canvas.restoreState()
 
     @staticmethod
     def construct_recombination_vector(parent_vector: str, insert_parent_vector: str) -> str:

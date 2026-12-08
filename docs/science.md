@@ -34,7 +34,7 @@ conventions and limitations below were established by a validity review
 | Oligo map, sequencing primer mapping, GenBank and FASTA content | Ported as content and drawing kernels; database wiring pending | Unit tests; GenBank and FASTA parsed with Biopython |
 | Hybrid cloning sites (with optional linkers, degenerate sites) | Ported; the legacy 5' fallback pending | Hand-derived sequences; junction from Biopython cut markers and the bases at the cut |
 | Gateway entry and expression clones | Ported (BP and LR reactions); no linker support, as in the legacy routines | Hand-derived sequences; chained entry to expression case |
-| Vector map drawing (`drawMap`, `drawMap2`) | Not ported | — |
+| Vector map drawing (`drawMap`) | Circle, unit marker, and feature arcs ported; labels, legend, and `drawMap2` pending | Geometry tests with hand-derived angles and a render test |
 
 No parity test has yet compared ReagentVault output with legacy OpenFreezer
 output for the same input. That is the next verification step, and it needs a
@@ -245,7 +245,7 @@ is still pending.
   derived linkers, non-recombinant assembly (including degenerate sites), hybrid
   assembly with optional linkers, and Gateway entry and expression clones. Still
   pending: the legacy fallback for the hybrid 5' sequence, linker placement in
-  Gateway clones, and the vector map drawing. Primer mapping is ported as a
+  Gateway clones, and the vector map labels and legend. Primer mapping is ported as a
   content kernel, and its database wiring is pending.
 
 ## Verification
@@ -298,12 +298,22 @@ From the checklist in the formal plan, section 13:
 - The legacy fallback that searches for the hybrid 5' sequence in the parent.
 - Linkers in Gateway clones. The legacy routines accept none, but the callers compute
   them, so the intended placement needs a decision.
-- The vector map drawing (`drawMap`, `drawMap2`), to be verified with geometry
-  tests and then golden images.
+- The vector map labels, legend, and `drawMap2`, and golden-image checks of the
+  drawings.
 - Database wiring for the oligo, primer, GenBank, FASTA and assembly inputs.
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **Vector map drawing, geometry and arcs.** `vector_map_arc` gives each
+  feature's arc start angle and extent, with base p occupying the span from
+  (p - 1) to p units. `draw_vector_map_base` draws the page, the circle, and the
+  unit marker. `draw_vector_map_arcs` draws a coloured arc per feature and
+  refuses a feature type with no colour. The legacy routine measured the span
+  from the start base to the end base, which left the first base outside its
+  arc and shifted every arc by one base; that is not carried over. Labels, the
+  legend, `drawMap2`, and features across the origin are pending. The geometry
+  is checked against hand-derived angles, not against legacy output.
 
 - **Comment policy compliance.** The module header now describes the current
   port: its role, its direction of control, its conventions for the assembly

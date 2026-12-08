@@ -1392,3 +1392,71 @@ def test_hybrid_junction_refuses_degenerate_enzymes_and_names_the_sequence_based
     """The pattern junction refuses degenerate enzymes, because their pattern does not fix the overhang."""
     with pytest.raises(VectorConstructionError, match="_junction_from_molecules"):
         SequenceService._hybrid_junction("MabI", "MabI")
+
+
+# ---------------------------------------------------------------------
+# Vector map drawing geometry
+# ---------------------------------------------------------------------
+
+
+def test_vector_map_arc_full_circle_closes_the_map():
+    """A feature spanning the whole vector covers the full 360 degrees, from the top."""
+    assert SequenceService.vector_map_arc(1, 1000, 1000) == (90.0, -360.0)
+
+
+def test_vector_map_arc_first_base_occupies_the_first_unit():
+    """Base 1 starts at the top and spans one unit, so it is inside its own arc."""
+    start, extent = SequenceService.vector_map_arc(1, 1, 1000)
+    assert start == 90.0
+    assert extent == pytest.approx(-0.36)
+
+
+def test_vector_map_arc_half_circle():
+    """Bases 1 to 500 of a 1000 base vector cover the first half of the circle."""
+    assert SequenceService.vector_map_arc(1, 500, 1000) == (90.0, -180.0)
+
+
+def test_vector_map_arc_last_bases_start_where_the_sequence_reaches_them():
+    """Bases 901 to 1000 (100 bases) start where base 901 begins, and cover 36 degrees."""
+    start, extent = SequenceService.vector_map_arc(901, 1000, 1000)
+    assert start == pytest.approx(90.0 - 900 * 0.36)
+    assert extent == pytest.approx(-36.0)
+
+
+def test_vector_map_arc_refuses_invalid_spans_and_lengths():
+    """Reversed coordinates, coordinates outside the sequence, and a zero length are refused."""
+    with pytest.raises(ValueError):
+        SequenceService.vector_map_arc(500, 100, 1000)
+    with pytest.raises(ValueError):
+        SequenceService.vector_map_arc(1, 1001, 1000)
+    with pytest.raises(ValueError):
+        SequenceService.vector_map_arc(1, 1, 0)
+
+
+def test_vector_map_label_point_sits_five_units_outside_the_circle():
+    """A label at the top is at (500, 675), and one at the right is at (705, 470)."""
+    assert SequenceService.vector_map_label_point(90) == pytest.approx((500.0, 675.0))
+    assert SequenceService.vector_map_label_point(0) == pytest.approx((705.0, 470.0))
+
+
+def test_draw_vector_map_renders_arcs_and_refuses_missing_colours():
+    """The map base and a coloured arc render to a page, and an uncoloured feature type is refused."""
+    from io import BytesIO
+
+    from reportlab.lib.colors import red
+    from reportlab.pdfgen import canvas as reportlab_canvas
+
+    buffer = BytesIO()
+    pdf_canvas = reportlab_canvas.Canvas(buffer)
+    SequenceService.draw_vector_map_base(pdf_canvas, 1000)
+    SequenceService.draw_vector_map_arcs(
+        pdf_canvas, 1000, [SequenceFeature("Promoter", "lacO1", 1, 500, "forward")], {"Promoter": red},
+    )
+    pdf_canvas.showPage()
+    pdf_canvas.save()
+    assert len(buffer.getvalue()) > 0
+
+    with pytest.raises(ValueError, match="No colour"):
+        SequenceService.draw_vector_map_arcs(
+            reportlab_canvas.Canvas(BytesIO()), 1000, [SequenceFeature("Tag", "his", 1, 10, "forward")], {"Promoter": red},
+        )

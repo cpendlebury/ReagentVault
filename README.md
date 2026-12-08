@@ -30,7 +30,7 @@ is sound.
 | ORF scanning and frame report, splice ORFs, restriction analysis and map output, sequence features | Ported as pure functions in `SequenceService`; no API routes yet |
 | LoxP recombination assembly, non-recombinant and hybrid assembly (including degenerate sites, optional linkers), Gateway entry and expression clones, insert translation | Ported as pure functions |
 | Oligo map, sequencing primer mapping, GenBank and FASTA export content | Ported as pure functions; database wiring and the map drawing pending |
-| Vector map drawing | Not started |
+| Vector map drawing | Circle, marker, and arcs ported; labels, legend, and `drawMap2` pending |
 | Docker and deployment | Not started |
 | Frontend | Not started |
 
@@ -59,7 +59,7 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 178 tests and all pass.
+The suite has 185 tests and all pass.
 
 ## Documentation
 
