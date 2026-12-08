@@ -34,7 +34,7 @@ conventions and limitations below were established by a validity review
 | Oligo map, sequencing primer mapping, GenBank and FASTA content | Ported as content and drawing kernels; database wiring pending | Unit tests; GenBank and FASTA parsed with Biopython |
 | Hybrid cloning sites (with optional linkers, degenerate sites) | Ported; the legacy 5' fallback pending | Hand-derived sequences; junction from Biopython cut markers and the bases at the cut |
 
-| Entry and expression vector construction | Not ported | — |
+| Gateway entry and expression clones | Ported (BP and LR reactions); no linker support, as in the legacy routines | Hand-derived sequences; chained entry to expression case |
 | Vector map drawing (`drawMap`, `drawMap2`) | Not ported | — |
 
 No parity test has yet compared ReagentVault output with legacy OpenFreezer
@@ -294,14 +294,30 @@ From the checklist in the formal plan, section 13:
 - Confirmation of the legacy Tm formula against the User Guide.
 - RNA molecular weight (`calculateMW_RNA`).
 - The legacy fallback that searches for the hybrid 5' sequence in the parent.
-- Entry and expression vector construction (`entryVectorSequence`,
-  `expressionVectorSequence`).
+- Linkers in Gateway clones. The legacy routines accept none, but the callers compute
+  them, so the intended placement needs a decision.
 - The vector map drawing (`drawMap`, `drawMap2`), to be verified with geometry
   tests and then golden images.
 - Database wiring for the oligo, primer, GenBank, FASTA and assembly inputs.
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **Gateway entry and expression clones.** `construct_entry_vector` ports the
+  legacy `entryVectorSequence` (the BP reaction) and `construct_expression_vector`
+  ports `expressionVectorSequence` (the LR reaction). The insert is trimmed to
+  its attB boundaries, and the trimmed insert replaces the parent region between
+  attP1 and attP2. The clone region between the attL boundaries replaces the
+  destination region between attR1 and attR2. Each attP and attR site must occur
+  exactly once. Legacy defects not carried over: the attP2 check tested a
+  position for truth, so a site at position zero was refused; the site search
+  was case sensitive while the count was not; `str.replace` replaced every copy
+  of the removed region; a missing boundary gave a silently wrong slice; and the
+  expression routine returned an empty string when the attR order was wrong. The
+  legacy Gateway routines accept no linkers, although the callers compute them.
+  Two callers in `vector_sequence.py` pass three arguments and insert IDs where
+  the routines take two arguments and sequences, so they would fail as written.
+  That is a finding from reading the code and has not been run.
 
 - **Degenerate cloning sites in hybrid construction.** `construct_hybrid_vector`
   now accepts degenerate enzymes. Sites are located by Biopython search and the

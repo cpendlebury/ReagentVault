@@ -534,6 +534,22 @@ def _feature_overlap_label(feature_type: str, feature_name: str) -> str:
     return name
 
 
+# Gateway site sequences, as in the legacy entryVectorSequence and
+# expressionVectorSequence routines. The attP and attB sites carry the
+# boundaries that the insert is trimmed to, and the attR sites are the
+# destination vector sites that the entry clone replaces.
+_GATEWAY_ATTB1_START = "gtacaaaaaa"
+_GATEWAY_ATTB1_END = "gttggcacc"
+_GATEWAY_ATTP1_START = "CCAACTTT"
+_GATEWAY_ATTP1_END = "GTACAAAAAA"
+_GATEWAY_ATTB2_START = "tacccaac"
+_GATEWAY_ATTB2_END = "TTTCTTGTAC"
+_GATEWAY_ATTP2_START = "TTCAGCTTT"
+_GATEWAY_ATTP2_MIDDLE = "CTTGTAC"
+_GATEWAY_ATTP2_END = "AAAGTTGGCATTATAA"
+_GATEWAY_ATTR1_CORE = "TTTGTACAAAAAA"
+_GATEWAY_ATTR2_CORE = "TTTCTTGTAC"
+
 class VectorConstructionError(ValueError):
     """Raised when a vector cannot be assembled from its parent and insert.
 
@@ -1731,6 +1747,132 @@ class SequenceService:
             + (three_prime_linker or "")
             + tail
         )
+
+    @staticmethod
+    def _single_occurrence(sequence: str, site: str, name: str) -> int:
+        """Return the start of the one occurrence of a site, or raise.
+
+        :param sequence: upper case molecule to search.
+        :param site: upper case site sequence.
+        :param name: site name for the error message.
+        :return: zero based start of the site.
+        :failure: raises VectorConstructionError when the site is absent, and
+            when it occurs more than once.
+        """
+        count = sequence.count(site)
+        if count == 0:
+            raise VectorConstructionError(name + " site not found on the parent vector.")
+        if count > 1:
+            raise VectorConstructionError(name + " site found more than once on the parent vector.")
+        return sequence.find(site)
+
+    @staticmethod
+    def construct_entry_vector(parent_vector: str, insert: str) -> str:
+        """Assemble a Gateway entry clone from an attP parent vector and an insert.
+
+        The legacy entryVectorSequence routine trimmed the insert to run from its
+        attB1 boundary to the end of its attB2 boundary, then replaced the parent
+        region between the attP1 and attP2 sites with that trimmed insert. The
+        parent keeps the attP1 core before the insert and the attP2 core after
+        it, so the result carries the attL1 and attL2 junctions.
+
+        Both attP sites must occur exactly once on the parent. The insert must
+        contain both attB boundaries. The 5' site must lie before the 3' site.
+
+        The insert region keeps the case of the insert, as the legacy routine
+        did. The parent is returned in upper case.
+
+        Legacy defects not carried over. The attP2 check tested the position for
+        truth, so a site at position zero was refused. The site search on the
+        parent was case sensitive while the count was not, so a lower case
+        parent gave wrong positions. The replacement used str.replace, which
+        replaces every copy of the removed region. A missing insert boundary
+        produced a silently wrong slice.
+
+        :param parent_vector: DNA sequence of the attP parent vector.
+        :param insert: DNA sequence of the insert, with attB boundaries.
+        :return: the entry clone sequence.
+        :failure: raises VectorConstructionError when a sequence is empty, a site
+            is absent or occurs more than once, an insert boundary is missing, or
+            the attP1 site lies after the attP2 site.
+        """
+        parent = "".join((parent_vector or "").split()).upper()
+        if not parent:
+            raise VectorConstructionError("Empty parent vector sequence.")
+        if not insert or not "".join(insert.split()):
+            raise VectorConstructionError("Empty insert sequence.")
+        insert_seq = "".join(insert.split())
+
+        insert_lower = insert_seq.lower()
+        boundary_start = insert_lower.find(_GATEWAY_ATTB1_START)
+        boundary_end = insert_lower.rfind(_GATEWAY_ATTB2_END.lower())
+        if boundary_start < 0 or boundary_end < 0:
+            raise VectorConstructionError("attB boundaries not found on the insert.")
+        trimmed_insert = insert_seq[boundary_start : boundary_end + len(_GATEWAY_ATTB2_END)]
+
+        attp1 = _GATEWAY_ATTP1_START + _GATEWAY_ATTP1_END
+        attp2 = _GATEWAY_ATTP2_START + _GATEWAY_ATTP2_MIDDLE + _GATEWAY_ATTP2_END
+        attp1_start = SequenceService._single_occurrence(parent, attp1, "attP1")
+        attp2_start = SequenceService._single_occurrence(parent, attp2, "attP2")
+
+        replace_start = attp1_start + len(_GATEWAY_ATTP1_START)
+        replace_end = attp2_start + len(_GATEWAY_ATTP2_START) + len(_GATEWAY_ATTP2_MIDDLE)
+        if replace_start > replace_end:
+            raise VectorConstructionError("attP1 occurs after attP2 on the parent vector.")
+
+        return parent[:replace_start] + trimmed_insert + parent[replace_end:]
+
+    @staticmethod
+    def construct_expression_vector(destination_vector: str, entry_clone: str) -> str:
+        """Assemble a Gateway expression clone from an attR destination and an entry clone.
+
+        The legacy expressionVectorSequence routine trimmed the entry clone to run
+        from its attL1 boundary to its attL2 boundary, then replaced the
+        destination region between the attR1 and attR2 sites with that trimmed
+        clone. The destination keeps the three bases of attR1 before the clone,
+        so the result carries the attB1 and attB2 junctions.
+
+        Both attR core sites must occur exactly once on the destination. The
+        entry clone must contain both attL boundaries, and the attL1 boundary
+        must lie before the attL2 boundary.
+
+        The clone region is returned in lower case, as in the legacy routine. The
+        destination is returned in upper case.
+
+        Legacy defects not carried over. A reversed attR order printed a message
+        and returned an empty string, which the caller could not tell from a
+        real result, so it now raises. The replacement used str.replace, which
+        replaces every copy of the removed region.
+
+        :param destination_vector: DNA sequence of the attR destination vector.
+        :param entry_clone: DNA sequence of the entry clone, with attL boundaries.
+        :return: the expression clone sequence.
+        :failure: raises VectorConstructionError when a sequence is empty, an
+            attR site is absent or occurs more than once, an attL boundary is
+            missing, or the attR1 site lies after the attR2 site.
+        """
+        destination = "".join((destination_vector or "").split()).upper()
+        if not destination:
+            raise VectorConstructionError("Empty destination vector sequence.")
+        clone = "".join((entry_clone or "").split()).upper()
+        if not clone:
+            raise VectorConstructionError("Empty entry clone sequence.")
+
+        attl1_start = clone.find(_GATEWAY_ATTP1_END)
+        attl2_end = clone.find(_GATEWAY_ATTB2_END)
+        if attl1_start < 0 or attl2_end < 0 or attl2_end < attl1_start:
+            raise VectorConstructionError("attL boundaries not found on the entry clone.")
+        clone_region = "".join((entry_clone or "").split())[attl1_start : attl2_end + len(_GATEWAY_ATTB2_END)]
+
+        attr1_start = SequenceService._single_occurrence(destination, _GATEWAY_ATTR1_CORE, "attR1")
+        attr2_start = SequenceService._single_occurrence(destination, _GATEWAY_ATTR2_CORE, "attR2")
+
+        replace_start = attr1_start + 3
+        replace_end = attr2_start + len(_GATEWAY_ATTR2_CORE)
+        if replace_start > replace_end:
+            raise VectorConstructionError("attR1 occurs after attR2 on the destination vector.")
+
+        return destination[:replace_start] + clone_region.lower() + destination[replace_end:]
 
     @staticmethod
     def construct_recombination_vector(parent_vector: str, insert_parent_vector: str) -> str:

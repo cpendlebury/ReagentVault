@@ -1312,3 +1312,77 @@ def test_site_start_finds_the_start_of_a_degenerate_site_from_its_cut():
     assert SequenceService._site_start(enzyme, "AAAACCAGGTAA") == 3
     assert SequenceService._site_start(_cloning_enzyme("EcoRI"), "AAGAATTCAA") == 2
     assert SequenceService._site_start(_cloning_enzyme("PstI"), "AACTGCAGAA") == 2
+
+
+# ---------------------------------------------------------------------
+# Gateway entry and expression clones
+# ---------------------------------------------------------------------
+
+_GW_ATTP1 = "CCAACTTT" + "GTACAAAAAA"
+_GW_ATTP2 = "TTCAGCTTT" + "CTTGTAC" + "AAAGTTGGCATTATAA"
+_GW_PARENT = "AAAA" + _GW_ATTP1 + "CCCC" + _GW_ATTP2 + "AAAA"
+_GW_INSERT = "CC" + "gtacaaaaaa" + "GGG" + "tacccaac" + "TTTCTTGTAC" + "TT"
+_GW_DESTINATION = "AAAA" + "TTTGTACAAAAAA" + "CCCC" + "TTTCTTGTAC" + "AAAA"
+_GW_CLONE = "CC" + "GTACAAAAAA" + "GG" + "TTTCTTGTAC" + "AA"
+
+
+def test_construct_entry_vector_replaces_the_attp_region_with_the_trimmed_insert():
+    """The insert is trimmed to its attB boundaries and placed between the attP1 and attP2 cores."""
+    result = SequenceService.construct_entry_vector(_GW_PARENT, _GW_INSERT)
+    assert result == "AAAACCAACTTTgtacaaaaaaGGGtacccaacTTTCTTGTACAAAGTTGGCATTATAAAAAA"
+
+
+def test_construct_entry_vector_accepts_attp1_at_position_zero():
+    """An attP1 site at the first base is valid, where the legacy truth test refused it."""
+    parent = _GW_ATTP1 + "CCCC" + _GW_ATTP2 + "AAAA"
+    result = SequenceService.construct_entry_vector(parent, _GW_INSERT)
+    assert result.startswith("CCAACTTTgtacaaaaaa")
+
+
+def test_construct_expression_vector_replaces_the_attr_region_with_the_clone_region():
+    """The entry clone region between its attL boundaries replaces the attR region of the destination."""
+    result = SequenceService.construct_expression_vector(_GW_DESTINATION, _GW_CLONE)
+    assert result == "AAAATTTgtacaaaaaaggtttcttgtacAAAA"
+
+
+def test_construct_expression_vector_accepts_a_real_entry_clone():
+    """An entry clone built by construct_entry_vector carries its boundaries into the expression clone."""
+    entry = SequenceService.construct_entry_vector(_GW_PARENT, _GW_INSERT)
+    result = SequenceService.construct_expression_vector(_GW_DESTINATION, entry)
+    assert result == "AAAATTTgtacaaaaaagggtacccaactttcttgtacAAAA"
+
+
+def test_construct_entry_vector_refuses_missing_and_repeated_sites():
+    """A missing or repeated attP site is refused."""
+    with pytest.raises(VectorConstructionError, match="attP1"):
+        SequenceService.construct_entry_vector("AAAA" + _GW_ATTP2 + "AAAA", _GW_INSERT)
+    with pytest.raises(VectorConstructionError, match="more than once"):
+        SequenceService.construct_entry_vector(_GW_PARENT + _GW_ATTP1, _GW_INSERT)
+
+
+def test_construct_entry_vector_refuses_insert_without_attb_boundaries():
+    """An insert lacking an attB boundary is refused, where the legacy slice gave a wrong insert."""
+    with pytest.raises(VectorConstructionError, match="attB"):
+        SequenceService.construct_entry_vector(_GW_PARENT, "CCCCCCCC")
+
+
+def test_construct_entry_vector_refuses_attp1_after_attp2():
+    """A parent with its attP2 site before its attP1 site is refused."""
+    parent = "AAAA" + _GW_ATTP2 + "CCCC" + _GW_ATTP1 + "AAAA"
+    with pytest.raises(VectorConstructionError):
+        SequenceService.construct_entry_vector(parent, _GW_INSERT)
+
+
+def test_construct_expression_vector_refuses_missing_attr_and_missing_clone_boundaries():
+    """A missing attR site or a clone without its attL boundaries is refused."""
+    with pytest.raises(VectorConstructionError, match="attR1"):
+        SequenceService.construct_expression_vector("AAAACCCCAAAA", _GW_CLONE)
+    with pytest.raises(VectorConstructionError, match="attL"):
+        SequenceService.construct_expression_vector(_GW_DESTINATION, "CCCCCCCC")
+
+
+def test_construct_expression_vector_refuses_attr1_after_attr2():
+    """A destination with its attR2 site before its attR1 site is refused, rather than returning an empty string."""
+    destination = "AAAA" + "TTTCTTGTAC" + "CCCC" + "TTTGTACAAAAAA" + "AAAA"
+    with pytest.raises(VectorConstructionError):
+        SequenceService.construct_expression_vector(destination, _GW_CLONE)
