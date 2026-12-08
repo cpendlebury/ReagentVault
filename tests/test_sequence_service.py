@@ -7,6 +7,7 @@ convention or a transcription error is caught even if the regression values
 were also wrong.
 """
 
+import math
 import random
 import re
 
@@ -1459,4 +1460,109 @@ def test_draw_vector_map_renders_arcs_and_refuses_missing_colours():
     with pytest.raises(ValueError, match="No colour"):
         SequenceService.draw_vector_map_arcs(
             reportlab_canvas.Canvas(BytesIO()), 1000, [SequenceFeature("Tag", "his", 1, 10, "forward")], {"Promoter": red},
+        )
+
+
+# ---------------------------------------------------------------------
+# Vector map labels and legend
+# ---------------------------------------------------------------------
+
+_LABEL_COLOURS = {
+    "Promoter": "red",
+    "Tag": "blue",
+    "cDNA": "green",
+    "5' Cloning Site": "black",
+    "3' Cloning Site": "black",
+    "5' Linker": "black",
+    "3' Linker": "black",
+}
+
+
+def test_vector_map_feature_text_names_cdna_inserts_and_promoters():
+    """A cDNA insert is labelled "cDNA Insert" and a promoter carries the word "promoter"."""
+    assert SequenceService.vector_map_feature_text(SequenceFeature("cDNA", "ins", 1, 300, "forward")) == "cDNA Insert"
+    assert SequenceService.vector_map_feature_text(SequenceFeature("Promoter", "lacO1", 1, 300, "forward")) == "lacO1 promoter"
+
+
+def test_vector_map_leader_for_a_feature_at_the_top_starts_right_and_goes_up():
+    """A feature starting at base 1 has its anchor at the top and its leader to the upper right."""
+    placement = SequenceService.vector_map_leader(SequenceFeature("Promoter", "p", 1, 300, "forward"), 1000)
+    assert placement["anchor"] == pytest.approx((500.0, 675.0))
+    dx = 50 * math.sin(math.radians(45))
+    dy = 55 * math.cos(math.radians(45))
+    assert placement["elbow"] == pytest.approx((500.0 + dx, 675.0 + dy))
+    assert placement["align"] == "left"
+
+
+def test_vector_map_leader_for_a_feature_in_the_second_half_goes_left_and_down():
+    """A feature starting in the second half is labelled to the left, right aligned, below the centre."""
+    feature = SequenceFeature("Promoter", "p", 700, 1000, "forward")
+    placement = SequenceService.vector_map_leader(feature, 1000)
+    start_angle, _ = SequenceService.vector_map_arc(700, 1000, 1000)
+    anchor = SequenceService.vector_map_label_point(start_angle)
+    assert placement["anchor"] == pytest.approx(anchor)
+    assert placement["elbow"][0] < placement["anchor"][0]
+    assert placement["elbow"][1] < placement["anchor"][1]
+    assert placement["align"] == "right"
+
+
+def test_plan_vector_map_labels_splits_long_and_short_features_largest_first():
+    """Features longer than 150 nt are labelled on the map; shorter ones are listed, largest first."""
+    features = [
+        SequenceFeature("Tag", "his", 10, 40, "forward"),
+        SequenceFeature("Promoter", "lacO1", 1, 300, "forward"),
+        SequenceFeature("cDNA", "ins", 400, 900, "forward"),
+    ]
+    colours = {"Promoter": "red", "Tag": "blue", "cDNA": "green"}
+    labels, entries = SequenceService.plan_vector_map_labels(1000, features, colours)
+    assert [label["text"] for label in labels] == ["cDNA Insert (400-900)", "lacO1 promoter (1-300)"]
+    assert [entry["text"] for entry in entries] == ["his (10-40)"]
+
+
+def test_plan_vector_map_labels_refuses_a_feature_type_with_no_colour():
+    """A feature whose type has no colour is refused, rather than drawn in a default colour."""
+    with pytest.raises(ValueError, match="No colour"):
+        SequenceService.plan_vector_map_labels(1000, [SequenceFeature("Tag", "his", 10, 40, "forward")], {"Promoter": "red"})
+
+
+def test_vector_map_legend_layout_follows_the_legacy_formulas():
+    """With twelve names the box starts at 853 and is 159 high; with none the spacing is the minimum."""
+    layout = SequenceService.vector_map_legend_layout(12)
+    assert layout["origin"] == pytest.approx(853.0)
+    assert layout["spacing"] == pytest.approx(12.0)
+    assert layout["height"] == pytest.approx(159.0)
+    assert SequenceService.vector_map_legend_layout(0)["spacing"] == pytest.approx(12.0)
+
+
+def test_draw_vector_map_labels_and_legend_render_a_page():
+    """The labels and the legend render onto a page."""
+    from io import BytesIO
+
+    from reportlab.lib.colors import black, blue, green, red
+    from reportlab.pdfgen import canvas as reportlab_canvas
+
+    colours = {"Promoter": red, "Tag": blue, "cDNA": green, "5' Cloning Site": black, "3' Cloning Site": black, "5' Linker": black, "3' Linker": black}
+    features = [
+        SequenceFeature("Promoter", "lacO1", 1, 300, "forward"),
+        SequenceFeature("Tag", "his", 10, 40, "forward"),
+    ]
+    buffer = BytesIO()
+    pdf_canvas = reportlab_canvas.Canvas(buffer)
+    SequenceService.draw_vector_map_base(pdf_canvas, 1000)
+    SequenceService.draw_vector_map_labels(pdf_canvas, 1000, features, colours)
+    SequenceService.draw_vector_map_legend(pdf_canvas, ["Promoter", "Tag", "cDNA"], colours)
+    pdf_canvas.showPage()
+    pdf_canvas.save()
+    assert len(buffer.getvalue()) > 0
+
+
+def test_draw_vector_map_legend_requires_cloning_site_and_linker_colours():
+    """The legend always shows the cloning sites and linkers, so each needs a colour."""
+    from io import BytesIO
+
+    from reportlab.pdfgen import canvas as reportlab_canvas
+
+    with pytest.raises(ValueError, match="5' Linker"):
+        SequenceService.draw_vector_map_legend(
+            reportlab_canvas.Canvas(BytesIO()), ["Promoter"], {"Promoter": "red", "5' Cloning Site": "black", "3' Cloning Site": "black", "3' Linker": "black"},
         )

@@ -34,7 +34,7 @@ conventions and limitations below were established by a validity review
 | Oligo map, sequencing primer mapping, GenBank and FASTA content | Ported as content and drawing kernels; database wiring pending | Unit tests; GenBank and FASTA parsed with Biopython |
 | Hybrid cloning sites (with optional linkers, degenerate sites) | Ported; the legacy 5' fallback pending | Hand-derived sequences; junction from Biopython cut markers and the bases at the cut |
 | Gateway entry and expression clones | Ported (BP and LR reactions); no linker support, as in the legacy routines | Hand-derived sequences; chained entry to expression case |
-| Vector map drawing (`drawMap`) | Circle, unit marker, and feature arcs ported; labels, legend, and `drawMap2` pending | Geometry tests with hand-derived angles and a render test |
+| Vector map drawing (`drawMap`) | Circle, unit marker, feature arcs, labels, and legend ported; `drawMap2` pending | Geometry tests with hand-derived angles and a render test |
 
 No parity test has yet compared ReagentVault output with legacy OpenFreezer
 output for the same input. That is the next verification step, and it needs a
@@ -245,7 +245,7 @@ is still pending.
   derived linkers, non-recombinant assembly (including degenerate sites), hybrid
   assembly with optional linkers, and Gateway entry and expression clones. Still
   pending: the legacy fallback for the hybrid 5' sequence, linker placement in
-  Gateway clones, and the vector map labels and legend. Primer mapping is ported as a
+  Gateway clones, and the `drawMap2` routine. Primer mapping is ported as a
   content kernel, and its database wiring is pending.
 
 ## Verification
@@ -298,12 +298,24 @@ From the checklist in the formal plan, section 13:
 - The legacy fallback that searches for the hybrid 5' sequence in the parent.
 - Linkers in Gateway clones. The legacy routines accept none, but the callers compute
   them, so the intended placement needs a decision.
-- The vector map labels, legend, and `drawMap2`, and golden-image checks of the
-  drawings.
+- The `drawMap2` routine, the legend box for small reagent types, and
+  golden-image checks of the drawings.
 - Database wiring for the oligo, primer, GenBank, FASTA and assembly inputs.
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **Vector map labels and legend.** `plan_vector_map_labels` splits the
+  features into map labels, for features longer than 150 nt, and the lower left
+  list, largest first. `vector_map_leader` gives each label's leader line and
+  text placement from its start base. `draw_vector_map_labels` and
+  `draw_vector_map_legend` draw them, with the legend's cloning site and linker
+  entries always shown. Two legacy issues are not carried over. The leader
+  offsets used math.sin and math.cos of 45, which are radians, so the leaders
+  were not at 45 degrees. The legacy legend box for fifteen or fewer feature
+  names can extend above the top of the page; the port keeps the legacy layout,
+  and the question is open for the golden-image review. Checks are against hand
+  computed placements, not against legacy output.
 
 - **Vector map drawing, geometry and arcs.** `vector_map_arc` gives each
   feature's arc start angle and extent, with base p occupying the span from

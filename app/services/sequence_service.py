@@ -59,15 +59,20 @@
 #   - The vector map places base p in the span from (p - 1) to p units, so a
 #     feature's arc covers exactly its bases. The legacy map shifted every arc by
 #     one base.
+#   - Vector map labels: a feature longer than 150 nt gets a 45 degree leader
+#     line. Its side follows its start base, and its text follows the side.
+#     Shorter features are listed under a heading at the lower left. The legacy
+#     routine used radians for the 45 degree leader, and that is corrected.
 #
 # Known gaps: a codon containing N or another ambiguity code is translated as
 # X rather than resolved to the residue it could encode. The legacy fallback
 # that searches for the hybrid 5' sequence in the parent is not ported. Linker
 # placement in Gateway clones is undecided. The vector map has its circle,
-# unit marker, and feature arcs ported; its feature labels, legend, and the
-# drawMap2 routine are not. The map drawings have not been checked against
-# legacy output, and features across the origin of a circular vector are not
-# drawn. RNA calculations are not ported. Storing sequence features against
+# unit marker, feature arcs, feature labels, and the legend ported; the
+# drawMap2 routine is not. The legend box for fifteen or fewer feature names
+# can extend above the top of the page, as the legacy layout does, and that
+# needs a decision. The map drawings have not been checked against legacy
+# output, and features across the origin of a circular vector are not drawn. RNA calculations are not ported. Storing sequence features against
 # reagents, and scoping them to vector or insert types, is pending. The
 # database wiring behind the oligo, primer, export, and assembly inputs is
 # pending, and the service is not yet exposed through the API.
@@ -576,6 +581,23 @@ _VECTOR_MAP_ORIGIN_X = 500.0
 _VECTOR_MAP_ORIGIN_Y = 470.0
 _VECTOR_MAP_RADIUS = 200.0
 _VECTOR_MAP_ARC_WIDTH = 10
+
+# Vector map label and legend constants, as in the legacy drawMap routine.
+# Features longer than 150 nt are labelled on the map with a leader line; the
+# rest are listed under the heading at the lower left. The leader runs 50 units
+# across and 55 units up or down, at 45 degrees.
+_VECTOR_MAP_SHORT_FEATURE_NT = 150
+_VECTOR_MAP_LEADER_DX = 50.0
+_VECTOR_MAP_LEADER_DY = 55.0
+_VECTOR_MAP_LEADER_ANGLE = 45.0
+_VECTOR_MAP_LABEL_ORIGIN = (40.0, 910.0)
+_VECTOR_MAP_LEGEND_ORIGIN = (800.0, 985.0)
+_VECTOR_MAP_FIXED_LEGEND = (
+    ("5' Cloning Site", "5' CLONING SITE"),
+    ("3' Cloning Site", "3' CLONING SITE"),
+    ("5' Linker", "5' LINKER"),
+    ("3' Linker", "3' LINKER"),
+)
 
 class VectorConstructionError(ValueError):
     """Raised when a vector cannot be assembled from its parent and insert.
@@ -2034,6 +2056,236 @@ class SequenceService:
             path.arc(origin_x - radius, origin_y - radius, origin_x + radius, origin_y + radius, start_angle, extent)
             canvas.drawPath(path)
             canvas.restoreState()
+
+    @staticmethod
+    def vector_map_feature_text(feature: SequenceFeature) -> str:
+        """Return the text of a feature's label on the vector map.
+
+        A cDNA insert is labelled "cDNA Insert", and a promoter keeps its name
+        followed by the word "promoter", as in the legacy drawMap routine. The
+        cDNA test accepts the taxonomy name, as elsewhere in the port.
+
+        :param feature: the feature to label.
+        :return: the label text, without the coordinates.
+        """
+        name = feature.get_feature_name()
+        kind = feature.get_feature_type().lower()
+        if _is_cdna_feature(kind):
+            return "cDNA Insert"
+        if kind == "promoter":
+            return name + " promoter"
+        return name
+
+    @staticmethod
+    def vector_map_leader(feature: SequenceFeature, sequence_length: int) -> dict:
+        """Return the leader line and text placement of a long feature's label.
+
+        The label starts just outside the circle at the feature's arc start. The
+        side is chosen by the start base: a feature that starts in the first half
+        of the sequence is labelled to the right, and the rest to the left. The
+        label goes above the centre when its anchor is above the centre line,
+        and below otherwise. The text is left aligned on the right and right
+        aligned on the left, so it stays clear of the circle.
+
+        The legacy routine computed the leader offsets with math.sin and
+        math.cos of 45, which are radians, not degrees. The leader here is 45
+        degrees, which is what the offsets were chosen for.
+
+        :param feature: a feature longer than 150 nt.
+        :param sequence_length: length of the vector in bases.
+        :return: dict with "anchor", "elbow", and "text" (x, y points) and
+            "align" ("left" or "right").
+        """
+        start_angle, _extent = SequenceService.vector_map_arc(
+            feature.get_feature_start(), feature.get_feature_end(), sequence_length,
+        )
+        anchor_x, anchor_y = SequenceService.vector_map_label_point(start_angle)
+        right_side = feature.get_feature_start() < sequence_length / 2
+        upper = anchor_y > _VECTOR_MAP_ORIGIN_Y
+        radians = math.radians(_VECTOR_MAP_LEADER_ANGLE)
+        dx = _VECTOR_MAP_LEADER_DX * abs(math.sin(radians))
+        dy = _VECTOR_MAP_LEADER_DY * abs(math.cos(radians))
+        elbow_x = anchor_x + (dx if right_side else -dx)
+        elbow_y = anchor_y + (dy if upper else -dy)
+        return {
+            "anchor": (anchor_x, anchor_y),
+            "elbow": (elbow_x, elbow_y),
+            "text": (elbow_x, elbow_y),
+            "align": "left" if right_side else "right",
+        }
+
+    @staticmethod
+    def plan_vector_map_labels(
+        sequence_length: int,
+        features: list[SequenceFeature],
+        feature_colors: dict[str, object],
+    ) -> tuple[list[dict], list[dict]]:
+        """Split the features into map labels and the lower left list.
+
+        Features are taken in the order of the legacy map, largest first, with
+        features of equal size in their input order. A feature longer than 150
+        nt gets a label on the map, from vector_map_leader. A shorter feature is
+        listed under the heading, one entry per line.
+
+        :param sequence_length: length of the vector in bases.
+        :param features: features with one based inclusive coordinates.
+        :param feature_colors: mapping of feature type to colour.
+        :return: (map labels, list entries). Each map label holds its leader
+            placement, its text, and its colour. Each list entry holds its text
+            and colour.
+        :failure: raises ValueError for a feature type with no colour, or a feature
+            span that vector_map_arc refuses.
+        """
+        sized = [feature for feature in features if feature.get_feature_size() > 0]
+        ordered = SequenceService.prepare_oligo_map_features(sized)
+        map_labels = []
+        list_entries = []
+        for feature in ordered:
+            if feature.get_feature_type() not in feature_colors:
+                raise ValueError("No colour is defined for feature type '" + feature.get_feature_type() + "'.")
+            colour = feature_colors[feature.get_feature_type()]
+            text = SequenceService.vector_map_feature_text(feature) + " (" + str(feature.get_feature_start()) + "-" + str(feature.get_feature_end()) + ")"
+            if feature.get_feature_size() > _VECTOR_MAP_SHORT_FEATURE_NT:
+                placement = SequenceService.vector_map_leader(feature, sequence_length)
+                map_labels.append({"placement": placement, "text": text, "colour": colour})
+            else:
+                list_entries.append({"text": text, "colour": colour})
+        return map_labels, list_entries
+
+    @staticmethod
+    def vector_map_legend_layout(feature_name_count: int) -> dict:
+        """Return the legend box and the spacing of its entries, as the legacy map laid them out.
+
+        The box height depends on the number of feature names. With more than
+        fifteen names the entries are packed closer together. An empty name list
+        gives a minimum spacing of 12, since the legacy division by the count is
+        not defined then.
+
+        :param feature_name_count: number of feature names in the reagent type.
+        :return: dict with "origin" (y of the box bottom), "spacing" (per entry),
+            and "height" (box height).
+        """
+        count = feature_name_count
+        spacer = -19 if count > 15 else 65
+        coefficient = 12 if count > 15 else 15
+        origin_y = _VECTOR_MAP_LEGEND_ORIGIN[1] + spacer - count * coefficient
+        spacing = (990 - origin_y) / count if count > 0 else 12
+        if spacing < 12:
+            spacing = 12
+        return {"origin": origin_y - 17, "spacing": spacing, "height": count * spacing + 15}
+
+    @staticmethod
+    def draw_vector_map_labels(
+        canvas: Canvas,
+        sequence_length: int,
+        features: list[SequenceFeature],
+        feature_colors: dict[str, object],
+    ) -> None:
+        """Draw the map labels, the lower left heading, and its list entries.
+
+        :param canvas: ReportLab canvas the labels are drawn onto.
+        :param sequence_length: length of the vector in bases.
+        :param features: features with one based inclusive coordinates.
+        :param feature_colors: mapping of feature type to colour.
+        :return: None.
+        :failure: raises ValueError as plan_vector_map_labels does.
+        """
+        map_labels, list_entries = SequenceService.plan_vector_map_labels(sequence_length, features, feature_colors)
+        label_x, label_y = _VECTOR_MAP_LABEL_ORIGIN
+
+        text = canvas.beginText()
+        text.setStrokeColor(black)
+        text.setFillColor(black)
+        text.setFont("Helvetica-Bold", 10)
+        text.setTextOrigin(label_x, label_y - 15)
+        text.textOut("Features shorter than 150 nt:")
+        canvas.drawText(text)
+
+        for label in map_labels:
+            placement = label["placement"]
+            canvas.setStrokeColor(label["colour"])
+            canvas.setFillColor(label["colour"])
+            canvas.setLineWidth(1)
+            canvas.saveState()
+            canvas.line(placement["anchor"][0], placement["anchor"][1], placement["elbow"][0], placement["elbow"][1])
+            canvas.restoreState()
+            canvas.setFont("Helvetica-Bold", 11)
+            canvas.saveState()
+            if placement["align"] == "left":
+                canvas.drawString(placement["text"][0], placement["text"][1], label["text"])
+            else:
+                canvas.drawRightString(placement["text"][0], placement["text"][1], label["text"])
+            canvas.restoreState()
+
+        row = label_y - 18
+        for entry in list_entries:
+            canvas.setStrokeColor(entry["colour"])
+            canvas.setFillColor(entry["colour"])
+            canvas.saveState()
+            canvas.rect(label_x + 5, row - 15, 15, 6, 1, 1)
+            canvas.restoreState()
+            text = canvas.beginText()
+            text.setStrokeColor(entry["colour"])
+            text.setFillColor(entry["colour"])
+            text.setFont("Helvetica-Bold", 10)
+            text.setTextOrigin(label_x + 25, row - 15)
+            text.textOut(entry["text"])
+            canvas.drawText(text)
+            row -= 15
+
+    @staticmethod
+    def draw_vector_map_legend(
+        canvas: Canvas,
+        feature_names: list[str],
+        feature_colors: dict[str, object],
+    ) -> None:
+        """Draw the legend: the cloning sites and linkers, then each feature name with a colour.
+
+        The four cloning site and linker entries are always drawn, and each needs
+        a colour. The feature names come from the reagent type, as in the legacy
+        routine: a name with no colour, or a colour of None, is not drawn, but it
+        still counts towards the height of the box.
+
+        :param canvas: ReportLab canvas the legend is drawn onto.
+        :param feature_names: feature names of the reagent type, in any order.
+        :param feature_colors: mapping of feature name to colour.
+        :return: None.
+        :failure: raises ValueError when a cloning site or linker colour is missing.
+        """
+        for key, _label in _VECTOR_MAP_FIXED_LEGEND:
+            if key not in feature_colors:
+                raise ValueError("No colour is defined for '" + key + "'.")
+
+        layout = SequenceService.vector_map_legend_layout(len(feature_names))
+        legend_x, legend_y = _VECTOR_MAP_LEGEND_ORIGIN
+        canvas.setStrokeColor(darkgray)
+        canvas.setFillColor(white)
+        canvas.saveState()
+        canvas.rect(legend_x - 25, layout["origin"], 215, layout["height"], 1, 1)
+        canvas.restoreState()
+
+        entries = [(feature_colors[key], label) for key, label in _VECTOR_MAP_FIXED_LEGEND]
+        for name in sorted(feature_names):
+            colour = feature_colors.get(name)
+            if colour is None or name in [key for key, _label in _VECTOR_MAP_FIXED_LEGEND]:
+                continue
+            entries.append((colour, name.upper()))
+
+        row = legend_y
+        for colour, label in entries:
+            canvas.setStrokeColor(colour)
+            canvas.setFillColor(colour)
+            canvas.saveState()
+            canvas.rect(legend_x - 15, row - 20, 25, 8, 1, 1)
+            canvas.restoreState()
+            text = canvas.beginText()
+            text.setStrokeColor(colour)
+            text.setFillColor(colour)
+            text.setFont("Helvetica-Bold", 10)
+            text.setTextOrigin(legend_x + 12, row - 20)
+            text.textOut(" - " + label)
+            canvas.drawText(text)
+            row -= 15
 
     @staticmethod
     def construct_recombination_vector(parent_vector: str, insert_parent_vector: str) -> str:

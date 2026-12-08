@@ -116,7 +116,7 @@ The reagent, location, and sequence logic is ported from OpenFreezer's Python
 | `SequenceService.find_vector_ors`, `find_vector_frames`, `find_vector_frames_report`, `find_splice_orfs`, `find_splice_orf_report` | `cgi/sequence_handler.py` (`findVectorORFs`), `cgi/vector_frames.py` |
 | `SequenceService.linker_from_oligo`, `construct_recombination_vector`, `construct_non_recombinant_vector`, `construct_hybrid_vector`, `construct_entry_vector`, `construct_expression_vector` | `cgi/sequence_handler.py` (`DNAHandler`) |
 | `SequenceService.find_sequencing_primer_features`, `find_sequencing_primer_map`, `draw_oligo_map` | `cgi/vector_oligos.py`, `cgi/oligos_vector_map.py` |
-| `SequenceService.vector_map_arc`, `draw_vector_map_base`, `draw_vector_map_arcs` | `cgi/vector_map.py` (`drawMap`, partly) |
+| `SequenceService.vector_map_arc`, `draw_vector_map_base`, `draw_vector_map_arcs`, `plan_vector_map_labels`, `draw_vector_map_labels`, `draw_vector_map_legend` | `cgi/vector_map.py` (`drawMap`, without `drawMap2`) |
 | `SequenceService.find_genbank_content`, `find_fasta_content` | `public/Reagent/Reagent_Output_Class.php` (the legacy backend files are absent) |
 | `LocationService` well labelling, container geometry | `well.py`, `container.py` |
 | `ReagentType`, `Reagent` | `reagent.py`, `reagent_handler.py` (generic parts only) |
