@@ -123,6 +123,6 @@ The reagent, location, and sequence logic is ported from OpenFreezer's Python
 | `Chemical` | chemical fields in `reagent_handler.py` |
 
 Parts of OpenFreezer that are not yet ported are listed in
-`docs/science.md` and in the checklist in the formal plan. The vector map drawing
-(`drawMap`, `drawMap2`) is not ported. Where the legacy code could not run, or
+`docs/science.md` and in the checklist in the formal plan. The vector map drawing:
+`drawMap` is ported as geometry, labels, and legend; `drawMap2` is not ported. Where the legacy code could not run, or
 had a defect, the port follows the documented behaviour in `docs/science.md`.
