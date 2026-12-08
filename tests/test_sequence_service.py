@@ -20,6 +20,7 @@ from app.services.sequence_service import (
     _LOXP_SEQUENCE as _LOXP,
     _TRIPHLET_TABLE as _CODON_TABLE,
     VectorConstructionError,
+    _cloning_enzyme,
     _feature_overlap_label,
     PROTEIN_FEATURE_TYPES,
     RNA_FEATURE_TYPES,
@@ -1288,7 +1289,26 @@ def test_construct_hybrid_vector_refuses_missing_and_misordered_sites():
         SequenceService.construct_hybrid_vector("AAAACTCGAGCCCCCCGTCGACAAAA", "TTTT", ("SalI", "XhoI"), "XhoI")
 
 
-def test_construct_hybrid_vector_refuses_degenerate_sites():
-    """Degenerate sites raise NotImplementedError, as in the non-recombinant construction."""
-    with pytest.raises(NotImplementedError):
-        SequenceService.construct_hybrid_vector(_HYBRID_PARENT, "TTTT", ("BciT130I", "XhoI"), "XhoI")
+_DEGENERATE_HYBRID_PARENT = "AAAA" + "ACCAGGT" + "CCCC" + "CTCGAG" + "AAAA"
+
+
+def test_construct_hybrid_vector_degenerate_junction_uses_the_bases_at_the_cut():
+    """A degenerate 5' hybrid takes its overhang from the insert, which must match the vector's bases."""
+    insert = "GG" + "ACCAGGT" + "TTT"
+    result = SequenceService.construct_hybrid_vector(_DEGENERATE_HYBRID_PARENT, insert, ("MabI", "MabI"), "XhoI")
+    assert result == "AAAAACCAGGTggaccaggttttCTCGAGAAAA"
+
+
+def test_construct_hybrid_vector_refuses_degenerate_junction_with_different_bases():
+    """A degenerate pair whose bases differ at the cut is refused, even though both match the pattern."""
+    insert = "GG" + "ACCTGGT" + "TTT"
+    with pytest.raises(VectorConstructionError, match="overhangs"):
+        SequenceService.construct_hybrid_vector(_DEGENERATE_HYBRID_PARENT, insert, ("MabI", "MabI"), "XhoI")
+
+
+def test_site_start_finds_the_start_of_a_degenerate_site_from_its_cut():
+    """The site start is found from the cut position, so a degenerate site is located correctly."""
+    enzyme = _cloning_enzyme("MabI")
+    assert SequenceService._site_start(enzyme, "AAAACCAGGTAA") == 3
+    assert SequenceService._site_start(_cloning_enzyme("EcoRI"), "AAGAATTCAA") == 2
+    assert SequenceService._site_start(_cloning_enzyme("PstI"), "AACTGCAGAA") == 2

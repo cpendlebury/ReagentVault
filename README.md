@@ -28,9 +28,9 @@ is sound.
 | DNA calculations (GC, MW, Tm, reverse complement) | Ported with documented conventions |
 | Translation and peptide mass | Partly ported; parity not yet tested |
 | ORF scanning and frame report, splice ORFs, restriction analysis and map output, sequence features | Ported as pure functions in `SequenceService`; no API routes yet |
-| LoxP recombination assembly, non-recombinant assembly (including degenerate sites) and hybrid assembly (optional linkers), insert translation | Ported as pure functions; degenerate hybrid sites, entry and expression vectors pending |
+| LoxP recombination assembly, non-recombinant and hybrid assembly (including degenerate sites, optional linkers), insert translation | Ported as pure functions; entry and expression vectors pending |
 | Oligo map, sequencing primer mapping, GenBank and FASTA export content | Ported as pure functions; database wiring and the map drawing pending |
-| Vector map drawing, degenerate hybrid sites | Not started |
+| Vector map drawing | Not started |
 | Docker and deployment | Not started |
 | Frontend | Not started |
 
@@ -59,7 +59,7 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 166 tests and all pass.
+The suite has 168 tests and all pass.
 
 ## Documentation
 

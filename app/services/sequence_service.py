@@ -1543,6 +1543,75 @@ class SequenceService:
         return (left_flank + overhang + right_flank).upper()
 
     @staticmethod
+    def _site_start(enzyme, sequence: str) -> int | None:
+        """Return the zero based start of the first site an enzyme matches.
+
+        Biopython reports the first base after the top strand cut, the "^"
+        mark. The site starts that many site bases before the cut, not counting
+        the "_" mark of a 3' overhang. This works for degenerate enzymes, whose
+        sites a literal search cannot find.
+
+        :param enzyme: Biopython enzyme object.
+        :param sequence: upper case molecule to search, treated as linear.
+        :return: zero based site start, or None when the enzyme does not match.
+        """
+        positions = sorted(enzyme.search(Seq(sequence), linear=True))
+        if not positions:
+            return None
+        marked = enzyme.elucidate()
+        caret = marked.index("^")
+        bases_before_cut = caret - marked[:caret].count("_")
+        return positions[0] - 1 - bases_before_cut
+
+    @staticmethod
+    def _site_parts(enzyme) -> tuple[int, int, int]:
+        """Return the left flank, overhang, and right flank lengths of a site, in bases."""
+        marked = enzyme.elucidate()
+        marks = [index for index, char in enumerate(marked) if char in "^_"]
+        first, second = marks[0], marks[1]
+        return first, second - first - 1, len(marked) - second - 1
+
+    @staticmethod
+    def _junction_from_molecules(
+        left_enzyme,
+        left_sequence: str,
+        left_start: int,
+        right_enzyme,
+        right_sequence: str,
+        right_start: int,
+    ) -> str:
+        """Return a hybrid junction built from the bases actually present at two sites.
+
+        The left flank comes from the left molecule's site. The overhang and the
+        right flank come from the right molecule's site, as the legacy
+        getHybridDegenerate routine took them. Reading the bases, rather than the
+        enzyme pattern, is what makes this correct for degenerate sites. The two
+        overhangs must match base for base.
+
+        :param left_enzyme: enzyme whose site lies on the left molecule.
+        :param left_sequence: upper case left molecule.
+        :param left_start: zero based start of the left site.
+        :param right_enzyme: enzyme whose site lies on the right molecule.
+        :param right_sequence: upper case right molecule.
+        :param right_start: zero based start of the right site.
+        :return: the junction sequence, upper case.
+        :failure: raises VectorConstructionError when the overhangs differ.
+        """
+        left_flank_len, left_overhang_len, _ = SequenceService._site_parts(left_enzyme)
+        right_flank_len, right_overhang_len, right_tail_len = SequenceService._site_parts(right_enzyme)
+
+        left_flank = left_sequence[left_start : left_start + left_flank_len]
+        left_overhang = left_sequence[left_start + left_flank_len : left_start + left_flank_len + left_overhang_len]
+        right_overhang_start = right_start + right_flank_len
+        right_overhang = right_sequence[right_overhang_start : right_overhang_start + right_overhang_len]
+        right_tail_start = right_overhang_start + right_overhang_len
+        right_tail = right_sequence[right_tail_start : right_tail_start + right_tail_len]
+
+        if left_overhang != right_overhang:
+            raise VectorConstructionError("Incompatible hybrid overhangs.")
+        return (left_flank + right_overhang + right_tail).upper()
+
+    @staticmethod
     def construct_hybrid_vector(
         parent_vector: str,
         insert: str,
@@ -1554,17 +1623,22 @@ class SequenceService:
         """Assemble a vector from a parent and an insert joined by hybrid sites.
 
         A hybrid site is a pair of enzymes whose overhangs match, written as a
-        tuple (vector side, insert side) for the 5' site, and (insert side, vector
-        side) for the 3' site. The junction it forms is made by
-        _hybrid_junction. A plain site is a single enzyme name, which must be
-        used as it is on the vector. The legacy hybrid routine handled the three
-        combinations, and they are handled here in the same way:
+        tuple (vector side, insert side) for the 5' site, and (insert side,
+        vector side) for the 3' site. A plain site is a single enzyme name, which
+        must be used as it is on the vector. The legacy hybrid routine handled
+        the three combinations, and they are handled here in the same way:
 
         - 5' hybrid with a plain 3' site: the vector's 5' site is replaced by the
           5' junction and the 3' site is kept.
         - 5' and 3' hybrid: both vector sites are replaced by their junctions.
         - plain 5' site with 3' hybrid: the 3' site is replaced by its junction
           and the 5' site is kept.
+
+        For unambiguous enzymes the junction follows from the enzyme pattern, by
+        _hybrid_junction. For degenerate enzymes the pattern does not fix the
+        overhang, so the junction is built from the bases actually present at the
+        sites, by _junction_from_molecules, and the partner site must be in the
+        insert.
 
         Linkers are optional. They are placed at the junctions, between the
         junction and the insert, as the legacy routine did. Empty linkers give
@@ -1578,10 +1652,9 @@ class SequenceService:
         The insert region is returned in lower case, as in the legacy routine
         for the 5' hybrid case. The parent is returned in upper case.
 
-        Degenerate and entry-type sites are not ported here and raise
-        NotImplementedError. The legacy fallback that searches for the hybrid 5'
-        sequence in the parent is not ported, because it works around one
-        backbone and needs a decision before it is generalized.
+        The legacy fallback that searches for the hybrid 5' sequence in the
+        parent is not ported, because it works around one backbone and needs a
+        decision before it is generalized.
 
         :param parent_vector: DNA sequence of the parent vector.
         :param insert: DNA sequence of the insert.
@@ -1594,13 +1667,13 @@ class SequenceService:
         :return: the assembled vector sequence.
         :failure: raises VectorConstructionError when the sites cannot be placed
             or hybridized, when the 5' site lies after the 3' site, or when neither
-            end is a hybrid. Raises NotImplementedError for degenerate sites.
+            end is a hybrid.
         """
         parent = "".join((parent_vector or "").split()).upper()
-        insert_seq = "".join((insert or "").split()).lower()
+        insert_upper = "".join((insert or "").split()).upper()
         if not parent:
             raise VectorConstructionError("Empty parent vector sequence.")
-        if not insert_seq:
+        if not insert_upper:
             raise VectorConstructionError("Empty insert sequence.")
 
         five_hybrid = isinstance(five_prime_site, tuple)
@@ -1610,39 +1683,51 @@ class SequenceService:
 
         five_vector = five_prime_site[0] if five_hybrid else five_prime_site
         three_vector = three_prime_site[1] if three_hybrid else three_prime_site
-
         five_enzyme = _cloning_enzyme(five_vector)
         three_enzyme = _cloning_enzyme(three_vector)
-        if five_enzyme.is_ambiguous() or three_enzyme.is_ambiguous():
-            raise NotImplementedError("Degenerate cloning sites are not yet ported.")
 
-        five_site_seq = five_enzyme.site
-        three_site_seq = three_enzyme.site
-        five_index = parent.find(five_site_seq)
-        three_index = parent.find(three_site_seq)
-        if five_index < 0 or three_index < 0:
+        five_start = SequenceService._site_start(five_enzyme, parent)
+        three_start = SequenceService._site_start(three_enzyme, parent)
+        if five_start is None or three_start is None:
             raise VectorConstructionError("Cloning sites not found on the parent vector.")
-        if five_index > three_index:
+        if five_start > three_start:
             raise VectorConstructionError("5' site occurs after 3' site on the parent vector.")
 
         if five_hybrid:
-            five_junction = SequenceService._hybrid_junction(five_prime_site[0], five_prime_site[1])
+            insert_enzyme = _cloning_enzyme(five_prime_site[1])
+            if five_enzyme.is_ambiguous() or insert_enzyme.is_ambiguous():
+                insert_start = SequenceService._site_start(insert_enzyme, insert_upper)
+                if insert_start is None:
+                    raise VectorConstructionError("5' hybrid partner not found in the insert.")
+                five_junction = SequenceService._junction_from_molecules(
+                    five_enzyme, parent, five_start, insert_enzyme, insert_upper, insert_start,
+                )
+            else:
+                five_junction = SequenceService._hybrid_junction(five_prime_site[0], five_prime_site[1])
         else:
-            five_junction = five_site_seq
+            five_junction = parent[five_start : five_start + len(five_enzyme.site)]
 
-        pre_sequence = parent[:five_index]
+        pre_sequence = parent[:five_start]
         if three_hybrid:
-            three_junction = SequenceService._hybrid_junction(three_prime_site[0], three_prime_site[1])
-            post_sequence = parent[three_index + len(three_site_seq) :]
-            tail = three_junction + post_sequence
+            insert_enzyme = _cloning_enzyme(three_prime_site[0])
+            if insert_enzyme.is_ambiguous() or three_enzyme.is_ambiguous():
+                insert_start = SequenceService._site_start(insert_enzyme, insert_upper)
+                if insert_start is None:
+                    raise VectorConstructionError("3' hybrid partner not found in the insert.")
+                three_junction = SequenceService._junction_from_molecules(
+                    insert_enzyme, insert_upper, insert_start, three_enzyme, parent, three_start,
+                )
+            else:
+                three_junction = SequenceService._hybrid_junction(three_prime_site[0], three_prime_site[1])
+            tail = three_junction + parent[three_start + len(three_enzyme.site) :]
         else:
-            tail = parent[three_index:]
+            tail = parent[three_start:]
 
         return (
             pre_sequence
             + five_junction
             + (five_prime_linker or "")
-            + insert_seq
+            + insert_upper.lower()
             + (three_prime_linker or "")
             + tail
         )

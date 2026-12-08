@@ -32,8 +32,8 @@ conventions and limitations below were established by a validity review
 | LoxP recombination assembly | Ported | Regression tests with hand-computed sequences |
 | Non-recombinant assembly, including degenerate sites | Ported; overhangs at degenerate cuts compared on the sequence | Hand-derived sequences; Biopython search positions |
 | Oligo map, sequencing primer mapping, GenBank and FASTA content | Ported as content and drawing kernels; database wiring pending | Unit tests; GenBank and FASTA parsed with Biopython |
-| Hybrid cloning sites (with optional linkers) | Ported; degenerate sites and the legacy 5' fallback pending | Hand-derived sequences; junction from Biopython cut markers |
-| Degenerate cloning sites in hybrid construction | Not ported | — |
+| Hybrid cloning sites (with optional linkers, degenerate sites) | Ported; the legacy 5' fallback pending | Hand-derived sequences; junction from Biopython cut markers and the bases at the cut |
+
 | Entry and expression vector construction | Not ported | — |
 | Vector map drawing (`drawMap`, `drawMap2`) | Not ported | — |
 
@@ -293,8 +293,7 @@ From the checklist in the formal plan, section 13:
   is Python 2 and imports MySQLdb, so it cannot run in this environment.
 - Confirmation of the legacy Tm formula against the User Guide.
 - RNA molecular weight (`calculateMW_RNA`).
-- Degenerate cloning sites in hybrid construction, and the legacy fallback
-  that searches for the hybrid 5' sequence in the parent.
+- The legacy fallback that searches for the hybrid 5' sequence in the parent.
 - Entry and expression vector construction (`entryVectorSequence`,
   `expressionVectorSequence`).
 - The vector map drawing (`drawMap`, `drawMap2`), to be verified with geometry
@@ -303,6 +302,21 @@ From the checklist in the formal plan, section 13:
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **Degenerate cloning sites in hybrid construction.** `construct_hybrid_vector`
+  now accepts degenerate enzymes. Sites are located by Biopython search and the
+  site start is computed from the cut position, because a literal search cannot
+  find a degenerate site. For a degenerate pair the junction is built from the
+  bases actually present at the two sites, as the legacy `getHybridDegenerate`
+  intended: the left flank from the left molecule, and the overhang and right
+  flank from the right molecule. The overhang bases must match, or the
+  construction is refused. For unambiguous enzymes the junction still follows the
+  enzyme pattern, so existing results do not change. The legacy routine had
+  branches that read variables never set, a 3' overhang read from the 5' cut,
+  flanks taken from the pattern with IUPAC letters, and `Seq.tostring()`, which
+  current Biopython lacks. None of these is carried over. A degenerate pair needs
+  its partner site in the insert, because the overhang comes from there. The
+  legacy fallback for the hybrid 5' sequence is still not ported.
 
 - **Degenerate cloning sites in non-recombinant construction.**
   `construct_non_recombinant_vector` no longer rejects degenerate enzymes. For
