@@ -50,9 +50,8 @@
 #     degenerate enzymes they are built from the bases at the cut. Linkers are
 #     placed between each junction and the insert.
 #   - Gateway clones accept no linkers, as in the legacy routines.
-#   - RNA molecular weight uses the RNA residue masses and a 5' phosphate, 3'
-#     hydroxyl end group, as Biopython does. The legacy constant of 159.0 is not
-#     reproduced; the end group convention is a decision to confirm.
+#   - RNA molecular weight is Biopython's linear RNA weight, a 5' phosphate and
+#     3' hydroxyl end group. The legacy constant of 159.0 is not reproduced.
 #   - Splice ORFs map coordinates back onto the original vector by reinserting
 #     the removed donor-to-acceptor interval. Reverse ORFs follow the reverse
 #     frame rule: length minus end plus one on the reverse complement.
@@ -89,7 +88,7 @@ from contextlib import redirect_stdout
 from datetime import date
 
 from Bio.Seq import Seq
-from Bio.SeqUtils import MeltingTemp
+from Bio.SeqUtils import MeltingTemp, molecular_weight
 from Bio.Restriction import AllEnzymes, Analysis, FormattedSeq, RestrictionBatch
 from reportlab.lib.colors import black, darkgray, white
 from reportlab.pdfgen.canvas import Canvas
@@ -416,13 +415,6 @@ _TRIPLET_TABLE = {
     "GTA": "V", "GCA": "A", "GAA": "E", "GGA": "G", "GTG": "V", "GCG": "A", "GAG": "E", "GGG": "G",
 }
 
-# Average RNA residue masses in Daltons, one nucleoside monophosphate less one
-# water each, as in the legacy RNA molecular weight comment. The water mass
-# closes a linear chain with a 5' phosphate and a 3' hydroxyl, which is the
-# convention Biopython uses for RNA.
-_RNA_RESIDUE_MASSES = {"A": 329.21, "C": 305.18, "G": 345.21, "U": 306.17}
-_RNA_WATER_MASS = 18.02
-
 # Average residue masses in Daltons, used by the legacy peptide mass
 # calculation. These are residue masses (free amino acid minus water), so
 # adding one water mass to the sum gives the chain mass.
@@ -747,16 +739,15 @@ class SequenceService:
     def calculate_mw_rna(sequence: str) -> float:
         """Calculate the molecular weight of a linear single stranded RNA.
 
-        The mass is the sum of the RNA residue masses plus one water mass, which
-        is a chain with a 5' phosphate and a 3' hydroxyl. Biopython's RNA
-        molecular weight gives the same values, to about 0.02 Da.
+        The weight is Biopython's linear RNA weight, which is the sum of the
+        nucleotide weights less one water per phosphodiester link. That is a
+        chain with a 5' phosphate and a 3' hydroxyl. The port uses Biopython
+        directly, so the two always agree.
 
         The legacy calculateMW_RNA routine used the DNA residue masses for A, G
-        and C, although its own comment gives the RNA residue masses, so its
-        results were wrong for most sequences. It also added a constant of 159.0
-        that matches no end group convention that could be identified. That
-        constant is not carried over. The end group convention is recorded in
-        docs/science.md as a decision to confirm.
+        and C, although its own comment gives the RNA residue masses. It also
+        added a constant of 159.0 that matches no end group convention that could
+        be identified. Neither is carried over.
 
         :param sequence: RNA sequence containing only A, C, G, and U (whitespace is
             ignored). An empty sequence gives 0, as the legacy routine did.
@@ -767,8 +758,7 @@ class SequenceService:
         seq = SequenceService._unambiguous_rna(sequence)
         if len(seq) == 0:
             return 0
-        base_weight = sum(seq.count(base) * mass for base, mass in _RNA_RESIDUE_MASSES.items())
-        return round(base_weight + _RNA_WATER_MASS, 2)
+        return round(molecular_weight(seq, "RNA", circular=False), 2)
 
     # ------------------------------------------------------------------
     # Melting temperature

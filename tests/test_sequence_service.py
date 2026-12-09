@@ -1573,17 +1573,15 @@ def test_draw_vector_map_legend_requires_cloning_site_and_linker_colours():
 # ---------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("sequence", ["A", "AAAA", "ACGU", "GGGCCC"])
-def test_calculate_mw_rna_agrees_with_biopython_within_rounding(sequence):
-    """The RNA weight matches Biopython's linear RNA weight, to about 0.02 Da."""
-    assert SequenceService.calculate_mw_rna(sequence) == pytest.approx(
-        molecular_weight(sequence, "RNA", circular=False), abs=0.025,
-    )
+@pytest.mark.parametrize("sequence", ["A", "AAAA", "ACGU", "GGGCCC", "GCUAGCUAAGGCCUUAUGC"])
+def test_calculate_mw_rna_matches_biopython_exactly(sequence):
+    """The RNA weight is Biopython's linear RNA weight, rounded to two decimals."""
+    assert SequenceService.calculate_mw_rna(sequence) == round(molecular_weight(sequence, "RNA", circular=False), 2)
 
 
-def test_calculate_mw_rna_uses_the_rna_residue_masses():
-    """A single G is the RNA guanosine residue plus water, not the DNA residue."""
-    assert SequenceService.calculate_mw_rna("G") == pytest.approx(345.21 + 18.02, abs=0.005)
+def test_calculate_mw_rna_uses_a_5_prime_phosphate_and_3_prime_hydroxyl():
+    """A single nucleoside monophosphate weighs as AMP does, 347.22 Da, not as the DNA residue would."""
+    assert SequenceService.calculate_mw_rna("A") == pytest.approx(347.22, abs=0.005)
 
 
 def test_calculate_mw_rna_accepts_lower_case_and_whitespace_and_returns_zero_when_empty():
