@@ -88,3 +88,10 @@ table td,
 table th {
   padding-block: 0.4rem;
 }
+
+/* Long sequence text wraps instead of forcing the page to scroll sideways. */
+.sequence-text {
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: var(--pico-font-family-monospace);
+}

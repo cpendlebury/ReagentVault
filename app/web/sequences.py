@@ -1,0 +1,421 @@
+"""Web sequence pages for ReagentVault.
+
+Role: renders and applies the sequence forms, the sequence detail hub with its
+computed properties and feature editor, the feature forms, and the GenBank and
+FASTA downloads.
+
+Direction of control: form values arrive here, SequenceStoreService validates
+them, and the templates render the result. Successful writes redirect, so a
+browser refresh does not resubmit.
+
+Known gaps: restriction and assembly panels are separate pages added in the
+next change. Sequences are listed on the reagent detail page rather than in
+their own list page.
+"""
+
+from flask import Response, abort, flash, redirect, render_template, request, url_for
+
+from ..services import SequenceStoreService
+from ..services.sequence_service import (
+    DNA_FEATURE_TYPES,
+    PROTEIN_FEATURE_TYPES,
+    RNA_FEATURE_TYPES,
+)
+from . import web
+from .forms import parse_int
+
+sequence_store_service = SequenceStoreService()
+
+# Feature taxonomy per sequence type, used to fill the feature type selects.
+_FEATURE_TYPES = {
+    "DNA": DNA_FEATURE_TYPES,
+    "RNA": RNA_FEATURE_TYPES,
+    "PROTEIN": PROTEIN_FEATURE_TYPES,
+}
+
+
+# ---------------------------------------------------------------------
+# Sequence forms
+# ---------------------------------------------------------------------
+
+
+def _sequence_form_values() -> dict:
+    """Read the sequence form fields from the request.
+
+    :return: dictionary with the sequence fields as submitted.
+    """
+    return {
+        "sequence_type": request.form.get("sequence_type", "DNA"),
+        "role": request.form.get("role", "sequence"),
+        "sequence": request.form.get("sequence", ""),
+        "frame": request.form.get("frame", ""),
+        "start": request.form.get("start", ""),
+        "end": request.form.get("end", ""),
+    }
+
+
+def _render_sequence_form(reagent_id: int, record=None, form=None, error=None):
+    """Render the sequence form for creation or editing.
+
+    :param reagent_id: owning reagent identifier.
+    :param record: existing sequence on an edit page, None on creation.
+    :param form: field values to fill the inputs with.
+    :param error: validation message to show, or None.
+    :return: the rendered template response with HTTP 200.
+    """
+    return render_template(
+        "sequences/form.html",
+        reagent_id=reagent_id,
+        sequence=record,
+        form=form or {},
+        error=error,
+    ), 200
+
+
+@web.get("/reagents/<int:reagent_id>/sequences/new")
+def new_sequence(reagent_id: int):
+    """Render the create form for a sequence of a reagent.
+
+    :return: the empty form page.
+    :failure: HTTP 404 when the reagent does not exist.
+    """
+    if sequence_store_service.get_reagent(reagent_id) is None:
+        abort(404)
+    return _render_sequence_form(reagent_id, form={"sequence_type": "DNA", "role": "sequence"})
+
+
+@web.post("/reagents/<int:reagent_id>/sequences")
+def create_sequence(reagent_id: int):
+    """Create a sequence from the submitted form.
+
+    :return: a redirect to the new sequence, or the form with the error.
+    :failure: HTTP 404 when the reagent does not exist.
+    """
+    if sequence_store_service.get_reagent(reagent_id) is None:
+        abort(404)
+
+    form = _sequence_form_values()
+    try:
+        record = sequence_store_service.create_sequence(
+            reagent_id=reagent_id,
+            sequence=form["sequence"],
+            sequence_type=form["sequence_type"],
+            role=form["role"] or None,
+            frame=parse_int(form["frame"], "Frame", 1),
+            start=parse_int(form["start"], "Start", 1),
+            end=parse_int(form["end"], "End", 1),
+        )
+    except ValueError as error:
+        return _render_sequence_form(reagent_id, form=form, error=str(error))
+
+    if record is None:
+        abort(404)
+    flash(f"Stored a {record.sequence_type} sequence with role '{record.role}'.")
+    return redirect(url_for("web.sequence_detail", sequence_id=record.id))
+
+
+@web.get("/sequences/<int:sequence_id>/edit")
+def edit_sequence(sequence_id: int):
+    """Render the edit form of one sequence.
+
+    :return: the filled form page.
+    :failure: HTTP 404 when the sequence does not exist.
+    """
+    record = sequence_store_service.get_sequence(sequence_id)
+    if record is None:
+        abort(404)
+
+    form = {
+        "sequence_type": record.sequence_type,
+        "role": record.role,
+        "sequence": record.sequence,
+        "frame": record.frame if record.frame is not None else "",
+        "start": record.start if record.start is not None else "",
+        "end": record.end if record.end is not None else "",
+    }
+    return _render_sequence_form(record.reagent_id, record=record, form=form)
+
+
+@web.post("/sequences/<int:sequence_id>")
+def update_sequence(sequence_id: int):
+    """Apply the edit form of one sequence.
+
+    :return: a redirect to the sequence on success, or the form with the error.
+    :failure: HTTP 404 when the sequence does not exist.
+    """
+    record = sequence_store_service.get_sequence(sequence_id)
+    if record is None:
+        abort(404)
+
+    form = _sequence_form_values()
+    try:
+        updated = sequence_store_service.update_sequence(
+            sequence_id,
+            updates={
+                "sequence_type": form["sequence_type"],
+                "role": form["role"] or None,
+                "sequence": form["sequence"],
+                "frame": parse_int(form["frame"], "Frame", 1),
+                "start": parse_int(form["start"], "Start", 1),
+                "end": parse_int(form["end"], "End", 1),
+            },
+        )
+    except ValueError as error:
+        return _render_sequence_form(record.reagent_id, record=record, form=form, error=str(error))
+
+    if updated is None:
+        abort(404)
+    flash("Sequence updated.")
+    return redirect(url_for("web.sequence_detail", sequence_id=updated.id))
+
+
+@web.post("/sequences/<int:sequence_id>/delete")
+def delete_sequence(sequence_id: int):
+    """Delete a sequence and its features.
+
+    :return: a redirect to the owning reagent.
+    :failure: HTTP 404 when the sequence does not exist.
+    """
+    record = sequence_store_service.get_sequence(sequence_id)
+    if record is None:
+        abort(404)
+
+    reagent_id = record.reagent_id
+    sequence_store_service.delete_sequence(sequence_id)
+    flash("Sequence deleted.")
+    return redirect(url_for("web.reagent_detail", reagent_id=reagent_id))
+
+
+# ---------------------------------------------------------------------
+# Sequence detail hub
+# ---------------------------------------------------------------------
+
+
+def _render_sequence_detail(sequence_id: int, feature_form=None, feature_error=None):
+    """Render the sequence detail page.
+
+    :param sequence_id: stored sequence identifier.
+    :param feature_form: feature values to keep in the add form after an error.
+    :param feature_error: feature validation message to show, or None.
+    :return: the rendered template response with HTTP 200.
+    :failure: HTTP 404 when the sequence does not exist. A property
+        calculation that refuses the sequence is shown on the page, not raised.
+    """
+    record = sequence_store_service.get_sequence(sequence_id)
+    if record is None:
+        abort(404)
+
+    properties = None
+    properties_error = None
+    try:
+        properties = sequence_store_service.sequence_properties(sequence_id)["properties"]
+    except ValueError as error:
+        properties_error = str(error)
+
+    feature_types = _FEATURE_TYPES[record.sequence_type]
+    return render_template(
+        "sequences/detail.html",
+        sequence=record,
+        reagent=record.reagent,
+        properties=properties,
+        properties_error=properties_error,
+        features=sequence_store_service.list_features(sequence_id),
+        feature_types=feature_types,
+        feature_form=feature_form or {"direction": "forward"},
+        feature_error=feature_error,
+    ), 200
+
+
+@web.get("/sequences/<int:sequence_id>")
+def sequence_detail(sequence_id: int):
+    """Render the detail hub of one stored sequence.
+
+    :return: the detail page with properties and features.
+    :failure: HTTP 404 when the sequence does not exist.
+    """
+    return _render_sequence_detail(sequence_id)
+
+
+# ---------------------------------------------------------------------
+# Features of a sequence
+# ---------------------------------------------------------------------
+
+
+def _feature_form_values() -> dict:
+    """Read the sequence feature form fields from the request.
+
+    :return: dictionary with the feature fields as submitted.
+    """
+    return {
+        "type": request.form.get("type", ""),
+        "name": request.form.get("name", ""),
+        "start": request.form.get("start", ""),
+        "end": request.form.get("end", ""),
+        "direction": request.form.get("direction", "forward"),
+        "descriptor_type": request.form.get("descriptor_type", ""),
+        "descriptor_name": request.form.get("descriptor_name", ""),
+    }
+
+
+@web.post("/sequences/<int:sequence_id>/features")
+def create_feature(sequence_id: int):
+    """Annotate a sequence with a feature.
+
+    :return: a redirect to the sequence, or the detail page with the error.
+    :failure: HTTP 404 when the sequence does not exist.
+    """
+    if sequence_store_service.get_sequence(sequence_id) is None:
+        abort(404)
+
+    form = _feature_form_values()
+    try:
+        sequence_store_service.create_feature(
+            sequence_id,
+            feature_type=form["type"],
+            feature_name=form["name"],
+            start=parse_int(form["start"], "Start") or 0,
+            end=parse_int(form["end"], "End") or 0,
+            direction=form["direction"],
+            descriptor_type=form["descriptor_type"],
+            descriptor_name=form["descriptor_name"],
+        )
+    except ValueError as error:
+        return _render_sequence_detail(sequence_id, feature_form=form, feature_error=str(error))
+
+    flash("Feature added.")
+    return redirect(url_for("web.sequence_detail", sequence_id=sequence_id))
+
+
+@web.get("/features/<int:feature_id>/edit")
+def edit_feature(feature_id: int):
+    """Render the edit form of one feature.
+
+    :return: the filled form page.
+    :failure: HTTP 404 when the feature does not exist.
+    """
+    feature = sequence_store_service.get_feature(feature_id)
+    if feature is None:
+        abort(404)
+
+    form = {
+        "type": feature.feature_type,
+        "name": feature.feature_name,
+        "start": feature.start,
+        "end": feature.end,
+        "direction": feature.direction,
+        "descriptor_type": feature.descriptor_type,
+        "descriptor_name": feature.descriptor_name,
+    }
+    return render_template(
+        "features/form.html",
+        feature=feature,
+        sequence=feature.sequence,
+        feature_types=_FEATURE_TYPES[feature.sequence.sequence_type],
+        form=form,
+        error=None,
+    ), 200
+
+
+@web.post("/features/<int:feature_id>")
+def update_feature(feature_id: int):
+    """Apply the edit form of one feature.
+
+    :return: a redirect to the sequence on success, or the form with the error.
+    :failure: HTTP 404 when the feature does not exist.
+    """
+    feature = sequence_store_service.get_feature(feature_id)
+    if feature is None:
+        abort(404)
+
+    form = _feature_form_values()
+    try:
+        sequence_store_service.update_feature(
+            feature_id,
+            updates={
+                "feature_type": form["type"],
+                "feature_name": form["name"],
+                "start": parse_int(form["start"], "Start") or 0,
+                "end": parse_int(form["end"], "End") or 0,
+                "direction": form["direction"],
+                "descriptor_type": form["descriptor_type"],
+                "descriptor_name": form["descriptor_name"],
+            },
+        )
+    except ValueError as error:
+        return render_template(
+            "features/form.html",
+            feature=feature,
+            sequence=feature.sequence,
+            feature_types=_FEATURE_TYPES[feature.sequence.sequence_type],
+            form=form,
+            error=str(error),
+        ), 200
+
+    flash("Feature updated.")
+    return redirect(url_for("web.sequence_detail", sequence_id=feature.sequence_id))
+
+
+@web.post("/features/<int:feature_id>/delete")
+def delete_feature(feature_id: int):
+    """Delete a feature.
+
+    :return: a redirect to the annotated sequence.
+    :failure: HTTP 404 when the feature does not exist.
+    """
+    feature = sequence_store_service.get_feature(feature_id)
+    if feature is None:
+        abort(404)
+
+    sequence_id = feature.sequence_id
+    sequence_store_service.delete_feature(feature_id)
+    flash("Feature deleted.")
+    return redirect(url_for("web.sequence_detail", sequence_id=sequence_id))
+
+
+# ---------------------------------------------------------------------
+# Exports
+# ---------------------------------------------------------------------
+
+
+@web.get("/sequences/<int:sequence_id>/export/genbank")
+def export_genbank(sequence_id: int):
+    """Download a stored DNA sequence as a GenBank file.
+
+    :return: the GenBank text as an attachment.
+    :failure: HTTP 404 when the sequence does not exist; a redirect with the
+        error when the sequence is not DNA.
+    """
+    record = sequence_store_service.get_sequence(sequence_id)
+    if record is None:
+        abort(404)
+
+    try:
+        content = sequence_store_service.genbank_content(sequence_id)
+    except ValueError as error:
+        flash(str(error))
+        return redirect(url_for("web.sequence_detail", sequence_id=sequence_id))
+
+    return Response(
+        content,
+        mimetype="text/plain",
+        headers={"Content-Disposition": f"attachment; filename=reagent-{record.reagent_id}-sequence-{sequence_id}.gb"},
+    )
+
+
+@web.get("/sequences/<int:sequence_id>/export/fasta")
+def export_fasta(sequence_id: int):
+    """Download a stored sequence as a FASTA file.
+
+    :return: the FASTA text as an attachment.
+    :failure: HTTP 404 when the sequence does not exist.
+    """
+    record = sequence_store_service.get_sequence(sequence_id)
+    if record is None:
+        abort(404)
+
+    content = sequence_store_service.fasta_content(sequence_id)
+    return Response(
+        content,
+        mimetype="text/plain",
+        headers={"Content-Disposition": f"attachment; filename=reagent-{record.reagent_id}-sequence-{sequence_id}.fasta"},
+    )

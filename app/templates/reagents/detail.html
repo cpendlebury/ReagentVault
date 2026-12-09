@@ -34,6 +34,7 @@
 {% endif %}
 
 <h2>Sequences</h2>
+<p><a role="button" href="{{ url_for('web.new_sequence', reagent_id=reagent.id) }}">New sequence</a></p>
 {% if sequences %}
 <table>
   <thead>
@@ -42,7 +43,7 @@
   <tbody>
     {% for sequence in sequences %}
     <tr>
-      <td>{{ sequence.id }}</td>
+      <td><a href="{{ url_for('web.sequence_detail', sequence_id=sequence.id) }}">{{ sequence.id }}</a></td>
       <td>{{ sequence.sequence_type }}</td>
       <td>{{ sequence.role }}</td>
       <td>{{ sequence.sequence | length }}</td>

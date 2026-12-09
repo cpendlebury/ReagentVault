@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block title %}Sequence {{ sequence.id }} · ReagentVault{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('web.reagent_detail', reagent_id=reagent.id) }}">← {{ reagent.name }}</a></p>
+<h1>{{ sequence.sequence_type }} sequence {{ sequence.id }}</h1>
+
+<div class="actions">
+  <a role="button" href="{{ url_for('web.edit_sequence', sequence_id=sequence.id) }}">Edit</a>
+  <a role="button" class="secondary outline" href="{{ url_for('web.export_genbank', sequence_id=sequence.id) }}">GenBank</a>
+  <a role="button" class="secondary outline" href="{{ url_for('web.export_fasta', sequence_id=sequence.id) }}">FASTA</a>
+  <form method="post" action="{{ url_for('web.delete_sequence', sequence_id=sequence.id) }}"
+        x-data @submit="if (!confirm('Delete this sequence and its features?')) $event.preventDefault()">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="secondary outline">Delete</button>
+  </form>
+</div>
+
+<table class="properties">
+  <tbody>
+    <tr><th scope="row">ID</th><td>{{ sequence.id }}</td></tr>
+    <tr><th scope="row">Reagent</th><td><a href="{{ url_for('web.reagent_detail', reagent_id=reagent.id) }}">{{ reagent.id }} · {{ reagent.name }}</a></td></tr>
+    <tr><th scope="row">Type</th><td>{{ sequence.sequence_type }}</td></tr>
+    <tr><th scope="row">Role</th><td>{{ sequence.role }}</td></tr>
+    <tr><th scope="row">Length</th><td>{{ sequence.sequence | length }}</td></tr>
+    <tr><th scope="row">Frame</th><td>{{ sequence.frame if sequence.frame is not none else "—" }}</td></tr>
+    <tr><th scope="row">Start</th><td>{{ sequence.start if sequence.start is not none else "—" }}</td></tr>
+    <tr><th scope="row">End</th><td>{{ sequence.end if sequence.end is not none else "—" }}</td></tr>
+  </tbody>
+</table>
+
+<h2>Sequence</h2>
+<pre class="sequence-text">{{ sequence.sequence }}</pre>
+
+<h2>Properties</h2>
+{% if properties_error %}
+<p class="error" role="alert">{{ properties_error }}</p>
+{% elif properties %}
+<table class="properties">
+  <tbody>
+    {% for name, value in properties.items() %}
+    <tr><th scope="row">{{ name }}</th><td>{{ value }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No properties.</p>
+{% endif %}
+
+<h2>Features</h2>
+{% if features %}
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Type</th>
+      <th scope="col">Name</th>
+      <th scope="col">Start</th>
+      <th scope="col">End</th>
+      <th scope="col">Direction</th>
+      <th scope="col">Size</th>
+      <th scope="col">Descriptor</th>
+      <th scope="col">Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for feature in features %}
+    <tr>
+      <td>{{ feature.feature_type }}</td>
+      <td>{{ feature.feature_name or "—" }}</td>
+      <td>{{ feature.start }}</td>
+      <td>{{ feature.end }}</td>
+      <td>{{ feature.direction }}</td>
+      <td>{{ feature.to_dict()['size'] }}</td>
+      <td>
+        {% if feature.descriptor_type or feature.descriptor_name %}
+        {{ feature.descriptor_type }}{% if feature.descriptor_name %}: {{ feature.descriptor_name }}{% endif %}
+        {% else %}—{% endif %}
+      </td>
+      <td class="actions">
+        <a href="{{ url_for('web.edit_feature', feature_id=feature.id) }}">Edit</a>
+        <form method="post" action="{{ url_for('web.delete_feature', feature_id=feature.id) }}"
+              x-data @submit="if (!confirm('Delete this feature?')) $event.preventDefault()">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="secondary outline">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No features.</p>
+{% endif %}
+
+{% if feature_types %}
+<h3>Add feature</h3>
+{% if feature_error %}
+<p class="error" role="alert">{{ feature_error }}</p>
+{% endif %}
+<form method="post" action="{{ url_for('web.create_feature', sequence_id=sequence.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <label>
+    Type
+    <select name="type">
+      {% for candidate in feature_types %}
+      <option value="{{ candidate }}" {% if feature_form['type'] == candidate %}selected{% endif %}>{{ candidate }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label>
+    Name
+    <input name="name" value="{{ feature_form['name'] or '' }}" maxlength="255">
+  </label>
+
+  <div class="grid">
+    <label>
+      Start
+      <input type="number" name="start" min="0" value="{{ feature_form['start'] or 0 }}">
+    </label>
+    <label>
+      End
+      <input type="number" name="end" min="0" value="{{ feature_form['end'] or 0 }}">
+    </label>
+    <label>
+      Direction
+      <select name="direction">
+        <option value="forward" {% if feature_form['direction'] != 'reverse' %}selected{% endif %}>forward</option>
+        <option value="reverse" {% if feature_form['direction'] == 'reverse' %}selected{% endif %}>reverse</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="grid">
+    <label>
+      Descriptor type
+      <input name="descriptor_type" value="{{ feature_form['descriptor_type'] or '' }}" maxlength="128">
+    </label>
+    <label>
+      Descriptor name
+      <input name="descriptor_name" value="{{ feature_form['descriptor_name'] or '' }}" maxlength="255">
+    </label>
+  </div>
+
+  <button type="submit">Add feature</button>
+</form>
+{% else %}
+<p>No feature types are defined for {{ sequence.sequence_type }} sequences.</p>
+{% endif %}
+{% endblock %}
