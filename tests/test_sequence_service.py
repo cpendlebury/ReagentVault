@@ -1719,3 +1719,40 @@ def test_modified_rna_refuses_unknown_tokens_and_negative_tails():
 def test_modified_rna_with_no_residues_and_no_tail_is_zero():
     """With nothing to weigh, the result is zero, as for the canonical routine."""
     assert SequenceService.calculate_mw_rna_modified([]) == 0
+
+
+# ---------------------------------------------------------------------
+# Template linearisation (added, not legacy)
+# ---------------------------------------------------------------------
+
+
+def _linearisation_template() -> str:
+    """Return a circular template with an ORF, an EcoRI site after it, an EcoRV site inside it, and two BamHI sites."""
+    orf = "ATGGATATCTAA"
+    return "CCCC" + orf + "AAAA" + "GAATTC" + "AAAA" + "GGATCC" + "AAAA" + "GGATCC" + "AAAA"
+
+
+def test_find_linearisation_sites_keeps_a_unique_cutter_after_the_orf():
+    """EcoRI cuts once, after the ORF, at position 22, six bases past the ORF end at 16 counted around the circle."""
+    candidates = SequenceService.find_linearisation_sites(_linearisation_template(), 5, 16)
+    eco = [candidate for candidate in candidates if candidate["enzyme"] == "EcoRI"]
+    assert eco == [{"enzyme": "EcoRI", "cut": 22, "distance": 5}]
+
+
+def test_find_linearisation_sites_excludes_cuts_inside_the_orf_and_repeated_cutters():
+    """EcoRV cuts inside the ORF and BamHI cuts twice, so neither is a candidate."""
+    names = [candidate["enzyme"] for candidate in SequenceService.find_linearisation_sites(_linearisation_template(), 5, 16)]
+    assert "EcoRV" not in names
+    assert "BamHI" not in names
+
+
+def test_find_linearisation_sites_lists_nearest_first():
+    """The candidates are sorted by distance from the ORF end, nearest first."""
+    distances = [candidate["distance"] for candidate in SequenceService.find_linearisation_sites(_linearisation_template(), 5, 16)]
+    assert distances == sorted(distances)
+
+
+def test_find_linearisation_sites_refuses_coordinates_outside_the_template():
+    """ORF coordinates outside the template are refused."""
+    with pytest.raises(ValueError):
+        SequenceService.find_linearisation_sites("AAAA", 1, 9)

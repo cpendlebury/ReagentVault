@@ -57,6 +57,8 @@
 #     weights plus a methyl group per modified residue. The poly(A) tail adds A
 #     residues at the 3' end, and the 5' cap is a mass the caller supplies, since
 #     it is not derived here. Added, not legacy.
+#   - Template linearisation lists the enzymes that cut a circular template
+#     exactly once, outside the ORF, nearest to the ORF end first. Added, not legacy.
 #   - RNA GC content, uridine content, and reverse complement are added, not
 #     legacy. They use the DNA definitions, with the RNA alphabet, and the
 #     reverse complement pairs A with U.
@@ -755,6 +757,47 @@ class SequenceService:
 
         base_weight = sum(seq.count(base) * mass for base, mass in _MW_BASE_MASSES.items())
         return round(base_weight - _MW_FRAGMENT_CORRECTION, 2)
+
+    @staticmethod
+    def find_linearisation_sites(sequence: str, orf_start: int, orf_end: int) -> list[dict]:
+        """Return the enzymes that can linearise a circular template after its ORF.
+
+        In vitro transcription needs the template cut once, just after the 3' end
+        of the transcript, so that the polymerase stops there. A candidate enzyme
+        must cut the whole circular template exactly once, and that cut must lie
+        outside the ORF, so the coding sequence is not cut. Each candidate is
+        reported with the distance from the ORF end to its cut, going around the
+        circle, so the lab can choose the one closest to the poly(A) tail.
+
+        The cut position is the first base after the cut, as Biopython gives it.
+        A cut is inside the ORF when it lies after the ORF start and no later than
+        the ORF end. The check does not look at whether the recognition site itself
+        overlaps the ORF; that is left to the reviewer.
+
+        :param sequence: DNA of the circular template. Whitespace is ignored.
+        :param orf_start: one based inclusive first base of the ORF.
+        :param orf_end: one based inclusive last base of the ORF.
+        :return: list of dicts with "enzyme", "cut" (one based position of the
+            first base after the cut), and "distance" (bases from the ORF end to
+            the cut, going around the circle). Sorted by distance, nearest first.
+        :failure: raises ValueError for coordinates outside the template, and for
+            characters outside the IUPAC nucleotide alphabet.
+        """
+        cleaned = "".join((sequence or "").split()).upper()
+        if not (1 <= orf_start <= orf_end <= len(cleaned)):
+            raise ValueError("ORF coordinates must satisfy 1 <= start <= end <= template length.")
+        sites = SequenceService.find_restriction_sites(cleaned, linear=False)
+        length = len(cleaned)
+        candidates = []
+        for enzyme, cuts in sites.items():
+            if len(cuts) != 1:
+                continue
+            cut = cuts[0]
+            if orf_start < cut <= orf_end:
+                continue
+            distance = (cut - 1 - orf_end) % length
+            candidates.append({"enzyme": enzyme, "cut": cut, "distance": distance})
+        return sorted(candidates, key=lambda candidate: (candidate["distance"], candidate["enzyme"]))
 
     # ------------------------------------------------------------------
     # RNA composition and checks
