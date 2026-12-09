@@ -1668,3 +1668,54 @@ def test_check_mrna_orf_refuses_bad_coordinates():
     """Coordinates outside the sequence are refused."""
     with pytest.raises(ValueError):
         SequenceService.check_mrna_orf("AUGUAA", 1, 9)
+
+
+# ---------------------------------------------------------------------
+# RNA with modified residues, poly(A) tail, and cap (added, not legacy)
+# ---------------------------------------------------------------------
+
+
+def test_modified_rna_weight_of_canonical_bases_matches_calculate_mw_rna():
+    """With no modification, no tail, and no cap, the weight is the canonical RNA weight."""
+    assert SequenceService.calculate_mw_rna_modified(list("ACGU")) == SequenceService.calculate_mw_rna("ACGU")
+
+
+def test_pseudouridine_weighs_the_same_as_uridine():
+    """Pseudouridine is an isomer of uridine, so the two weigh the same."""
+    assert SequenceService.calculate_mw_rna_modified(["PSI", "PSI"]) == SequenceService.calculate_mw_rna_modified(["U", "U"])
+
+
+def test_n1_methylpseudouridine_adds_one_methyl_per_residue():
+    """Each N1-methylpseudouridine adds a CH2, 14.02 Da, to a uridine."""
+    difference = SequenceService.calculate_mw_rna_modified(["M1PSI", "M1PSI"]) - SequenceService.calculate_mw_rna_modified(["U", "U"])
+    assert difference == pytest.approx(2 * 14.01565, abs=0.01)
+
+
+def test_5_methylcytidine_adds_one_methyl_to_a_cytidine():
+    """5-methylcytidine adds a CH2 to a cytidine."""
+    difference = SequenceService.calculate_mw_rna_modified(["M5C"]) - SequenceService.calculate_mw_rna_modified(["C"])
+    assert difference == pytest.approx(14.01565, abs=0.01)
+
+
+def test_poly_a_tail_adds_adenosine_residues_at_the_3_prime_end():
+    """A tail of ten A residues weighs the same as ten explicit A residues."""
+    assert SequenceService.calculate_mw_rna_modified(["G"], polya_length=10) == SequenceService.calculate_mw_rna_modified(["G"] + ["A"] * 10)
+
+
+def test_cap_mass_is_added_once_as_supplied():
+    """The cap mass the caller supplies is added to the weight, and nothing else is derived from it."""
+    base = SequenceService.calculate_mw_rna_modified(["A", "C"])
+    assert SequenceService.calculate_mw_rna_modified(["A", "C"], cap_mass=150.0) == pytest.approx(base + 150.0)
+
+
+def test_modified_rna_refuses_unknown_tokens_and_negative_tails():
+    """An unknown residue token or a negative tail length is refused."""
+    with pytest.raises(ValueError, match="Unknown"):
+        SequenceService.calculate_mw_rna_modified(["PSIX"])
+    with pytest.raises(ValueError):
+        SequenceService.calculate_mw_rna_modified(["A"], polya_length=-1)
+
+
+def test_modified_rna_with_no_residues_and_no_tail_is_zero():
+    """With nothing to weigh, the result is zero, as for the canonical routine."""
+    assert SequenceService.calculate_mw_rna_modified([]) == 0

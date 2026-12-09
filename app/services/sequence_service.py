@@ -52,6 +52,11 @@
 #   - Gateway clones accept no linkers, as in the legacy routines.
 #   - RNA molecular weight is Biopython's linear RNA weight, a 5' phosphate and
 #     3' hydroxyl end group. The legacy constant of 159.0 is not reproduced.
+#   - RNA with modified residues (pseudouridine, N1-methylpseudouridine, and
+#     5-methylcytidine) has its weight computed from the canonical nucleotide
+#     weights plus a methyl group per modified residue. The poly(A) tail adds A
+#     residues at the 3' end, and the 5' cap is a mass the caller supplies, since
+#     it is not derived here. Added, not legacy.
 #   - RNA GC content, uridine content, and reverse complement are added, not
 #     legacy. They use the DNA definitions, with the RNA alphabet, and the
 #     reverse complement pairs A with U.
@@ -420,6 +425,20 @@ _TRIPLET_TABLE = {
     "GTT": "V", "GCT": "A", "GAT": "D", "GGT": "G", "GTC": "V", "GCC": "A", "GAC": "D", "GGC": "G",
     "GTA": "V", "GCA": "A", "GAA": "E", "GGA": "G", "GTG": "V", "GCG": "A", "GAG": "E", "GGG": "G",
 }
+
+# Nucleoside monophosphate weights for the four canonical RNA bases, and the
+# weight removed at each phosphodiester link, both taken from Biopython so the
+# modified weight stays on the same convention as calculate_mw_rna.
+_RNA_NUCLEOTIDE_MASSES = {base: molecular_weight(base, "RNA", circular=False) for base in "ACGU"}
+_RNA_LINK_WATER_MASS = 2 * _RNA_NUCLEOTIDE_MASSES["A"] - molecular_weight("AA", "RNA", circular=False)
+
+# Residue tokens for RNA with modified bases, as used in mRNA vaccine designs.
+# A residue token is a canonical base or a modified one. PSI is pseudouridine,
+# an isomer of uridine, so it weighs the same. M1PSI is N1-methylpseudouridine,
+# and M5C is 5-methylcytidine: each adds one methyl group, CH2, to its parent.
+_RNA_METHYL_MASS = 14.01565
+_RNA_TOKEN_PARENT = {"A": "A", "C": "C", "G": "G", "U": "U", "PSI": "U", "M1PSI": "U", "M5C": "C"}
+_RNA_TOKEN_METHYLS = {"A": 0, "C": 0, "G": 0, "U": 0, "PSI": 0, "M1PSI": 1, "M5C": 1}
 
 # Average residue masses in Daltons, used by the legacy peptide mass
 # calculation. These are residue masses (free amino acid minus water), so
@@ -833,6 +852,49 @@ class SequenceService:
     # ------------------------------------------------------------------
     # RNA molecular weight
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def calculate_mw_rna_modified(
+        residues: list[str],
+        polya_length: int = 0,
+        cap_mass: float = 0.0,
+    ) -> float:
+        """Calculate the molecular weight of an RNA with modified residues, and its tail and cap.
+
+        The residues are given as tokens: A, C, G and U, and the modified tokens
+        PSI (pseudouridine), M1PSI (N1-methylpseudouridine) and M5C (5-methylcytidine).
+        Each nucleoside monophosphate weight comes from Biopython, and each link
+        removes one water, as Biopython's linear RNA weight does, so an unmodified
+        sequence gives the same weight as calculate_mw_rna. Modified residues add a
+        methyl group, CH2, to the weight of their parent.
+
+        A poly(A) tail of the given length is added to the 3' end as extra A
+        residues. The 5' cap is a mass the caller supplies with cap_mass, because
+        the mass depends on the cap structure and is not derived here. The default
+        of zero gives the weight without a cap.
+
+        :param residues: residue tokens of the coding and untranslated sequence,
+            in order from 5' to 3'.
+        :param polya_length: number of A residues in the 3' poly(A) tail, zero or more.
+        :param cap_mass: mass in Daltons that the 5' cap adds to the molecule.
+        :return: molecular weight in Daltons rounded to two decimals, or 0 when
+            there are no residues and no tail.
+        :failure: raises ValueError for an unknown token or a negative tail length.
+        """
+        if polya_length < 0:
+            raise ValueError("The poly(A) tail length cannot be negative.")
+        tokens = list(residues) + ["A"] * polya_length
+        for token in tokens:
+            if token not in _RNA_TOKEN_PARENT:
+                raise ValueError(f"Unknown RNA residue token '{token}'.")
+        if not tokens:
+            return 0
+        weight = 0.0
+        for token in tokens:
+            parent_mass = _RNA_NUCLEOTIDE_MASSES[_RNA_TOKEN_PARENT[token]]
+            weight += parent_mass + _RNA_TOKEN_METHYLS[token] * _RNA_METHYL_MASS
+        weight -= (len(tokens) - 1) * _RNA_LINK_WATER_MASS
+        return round(weight + cap_mass, 2)
 
     @staticmethod
     def calculate_mw_rna(sequence: str) -> float:
