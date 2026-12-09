@@ -247,7 +247,7 @@ Cloning sites and linkers are stored as features with their own types.
   content, and peptide mass for sequences saved against a reagent, a vector
   assembly preview driven by stored sites and linkers, restriction sites and
   bands, the restriction map and analysis text, and GenBank and FASTA exports.
-  Primer and oligo mapping calculations are still callable only from Python.
+  Primer and oligo mapping are exposed through the oligo API and the web UI.
 - Sequences are stored in the `sequence` table, one record per reagent, type,
   and role. The legacy `Sequences_tbl` is not migrated yet; no legacy data is
   available.

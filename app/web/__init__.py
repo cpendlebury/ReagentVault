@@ -9,8 +9,9 @@ before_request guard sends unauthenticated page requests to the login page,
 and the route modules render templates from the services.
 
 Known gaps: the shell, login, browsing, the forms for reagents, reagent types,
-containers, wells, preps, sequences, and sequence features, and the
-restriction and assembly panels exist. Oligo pages are not added yet.
+containers, wells, preps, sequences, and sequence features, the restriction
+and assembly panels, and the oligo pages exist. There is no project or lab
+scoping, and no pagination.
 """
 
 from flask import Blueprint, redirect, request, session, url_for
@@ -35,4 +36,4 @@ def require_login():
     return None
 
 
-from . import auth, locations, reagent_types, reagents, sequences  # noqa: E402,F401
+from . import auth, locations, oligos, reagent_types, reagents, sequences  # noqa: E402,F401

@@ -34,7 +34,7 @@ computation with no database access.
 | `app/config.py` | `Configuration` (production base) and `TestingConfig` (in-memory SQLite, CSRF disabled). |
 | `app/db.py` | The shared `SQLAlchemy()` instance. Models import `db` from here. |
 | `app/api/` | Blueprint `api` at `/api`, with one module per resource group. |
-| `app/web/` | Blueprint `web` at `/`, with the login guard, the HTML pages, the write forms for reagents, reagent types, containers, wells, preps, sequences, and sequence features, and the restriction and assembly panels. |
+| `app/web/` | Blueprint `web` at `/`, with the login guard, the HTML pages, the write forms for reagents, reagent types, containers, wells, preps, sequences, sequence features, and oligo profiles, the restriction and assembly panels, and the primer map and oligo map views. |
 | `app/templates/` | Jinja templates: the base layout, login, reagent pages, and error pages. |
 | `app/static/` | Vendored Pico.css, HTMX, and Alpine.js under `vendor/`, plus the application stylesheet. |
 | `app/models/` | ORM models: `ReagentType`, `Reagent`, `Chemical`, `Container`, `Well`, `Prep`, `Sequence`, `SequenceFeatureRecord`, `Oligo`, `User`. |

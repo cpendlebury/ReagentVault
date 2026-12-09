@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Oligos · ReagentVault{% endblock %}
+
+{% block content %}
+<h1>Oligo profiles</h1>
+
+{% if oligos %}
+<table>
+  <thead>
+    <tr>
+      <th scope="col">ID</th>
+      <th scope="col">Code</th>
+      <th scope="col">Reagent</th>
+      <th scope="col">Protocol</th>
+      <th scope="col">Type</th>
+      <th scope="col">Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for oligo in oligos %}
+    <tr>
+      <td>{{ oligo.id }}</td>
+      <td>{{ oligo.code or "O" ~ oligo.reagent_id }}</td>
+      <td><a href="{{ url_for('web.reagent_detail', reagent_id=oligo.reagent_id) }}">{{ oligo.reagent.name }}</a></td>
+      <td>{{ oligo.protocol or "—" }}</td>
+      <td>{{ oligo.oligo_type or "—" }}</td>
+      <td class="actions">
+        <a href="{{ url_for('web.edit_oligo', oligo_id=oligo.id) }}">Edit</a>
+        <a href="{{ url_for('web.sequencing_primers', reagent_id=oligo.reagent_id) }}">Primer map</a>
+        <a href="{{ url_for('web.oligo_map', reagent_id=oligo.reagent_id) }}">Map PDF</a>
+        <form method="post" action="{{ url_for('web.delete_oligo', oligo_id=oligo.id) }}"
+              x-data @submit="if (!confirm('Delete this oligo profile?')) $event.preventDefault()">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="secondary outline">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No oligo profiles yet. Create one from an oligo reagent's page.</p>
+{% endif %}
+{% endblock %}
