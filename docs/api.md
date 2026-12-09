@@ -168,6 +168,34 @@ Fields: `id`, `reagent_id`, `sequence_type`, `role`, `sequence`, `length`,
 | DELETE | `/api/sequences/{id}` | `204` | `404` if absent. Deleting a reagent deletes its sequences. |
 | GET | `/api/sequences/{id}/properties` | `200` | Computed properties, described below. `400` when a calculation refuses the sequence; `404` if absent. |
 
+### Features
+
+A feature annotates a stored sequence. `type` is a taxonomy value for the
+sequence type, for example `Promoter`, `Tag`, `5' Cloning Site`, or `5'
+Linker`; it is matched case insensitively and stored in the canonical
+taxonomy spelling. `name` is the feature value: the enzyme name for a cloning
+site, the linker sequence for a linker, `CMV` for a promoter. `start` and `end`
+are one based and inclusive, either both `0` when unresolved or both positive
+with `start <= end`; `direction` is `forward` or `reverse` and carries
+orientation. `descriptor_type` and `descriptor_name` carry the optional
+descriptor pair, for example `Tag Position` and `N-terminus`.
+
+Cloning sites and linkers are features with the corresponding type; there is
+no separate endpoint for them. RNA features are refused because the legacy
+taxonomy defines no RNA feature types. The identical feature cannot be stored
+twice on one sequence.
+
+Fields: `id`, `sequence_id`, `type`, `name`, `start`, `end`, `direction`,
+`size`, `descriptor_type`, `descriptor_name`, `created_at`, `updated_at`.
+
+| Method | Path | Success | Notes |
+|---|---|---|---|
+| GET | `/api/sequences/{id}/features` | `200` | Ordered by start position. `404` if the sequence is absent. |
+| POST | `/api/sequences/{id}/features` | `201` | Body: `type` (required), `name`, `start`, `end`, `direction`, `descriptor_type`, `descriptor_name`. `400` for invalid input or a duplicate feature; `404` if the sequence is absent. |
+| GET | `/api/features/{id}` | `200` | `404` if absent. |
+| PUT | `/api/features/{id}` | `200` | Partial update of `type`, `name`, `start`, `end`, `direction`, `descriptor_type`, `descriptor_name`. `400` on invalid input or a duplicate feature; `404` if absent. |
+| DELETE | `/api/features/{id}` | `204` | `404` if absent. Deleting a sequence deletes its features. |
+
 ### Computed properties
 
 `GET /api/sequences/{id}/properties` recomputes the properties with the

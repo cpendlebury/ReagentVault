@@ -326,3 +326,189 @@ def test_sequence_properties_protein_ambiguous_residue_returns_400(client):
     stored_j = _create_sequence(client, reagent["id"], sequence_type="PROTEIN", sequence="MKJ", role="second")
     response_j = client.get(f"/api/sequences/{stored_j['id']}/properties")
     assert response_j.status_code == 400
+
+
+# ---------------------------------------------------------------------
+# Sequence features
+# ---------------------------------------------------------------------
+
+
+def _create_feature(client, sequence_id: int, **payload) -> dict:
+    """Create a feature through the API and return the JSON item."""
+    body = {"type": "Promoter", "name": "CMV", "start": 10, "end": 20}
+    body.update(payload)
+    response = client.post(f"/api/sequences/{sequence_id}/features", json=body)
+    assert response.status_code == 201
+    return response.get_json()["item"]
+
+
+def test_create_and_list_features(client):
+    """A feature is stored on a sequence, listed, and fetched by identifier."""
+    reagent = _create_reagent(client)
+    sequence = _create_sequence(client, reagent["id"])
+
+    created = _create_feature(
+        client,
+        sequence["id"],
+        descriptor_type="Expression System",
+        descriptor_name="Mammalian",
+    )
+    assert created["sequence_id"] == sequence["id"]
+    assert created["type"] == "Promoter"
+    assert created["name"] == "CMV"
+    assert created["size"] == 10
+
+    listed = client.get(f"/api/sequences/{sequence['id']}/features")
+    assert listed.status_code == 200
+    assert len(listed.get_json()["items"]) == 1
+
+    fetched = client.get(f"/api/features/{created['id']}")
+    assert fetched.status_code == 200
+    assert fetched.get_json()["item"]["descriptor_name"] == "Mammalian"
+
+
+def test_feature_for_unknown_sequence(client):
+    """Listing or creating features for an unknown sequence returns 404."""
+    assert client.get("/api/sequences/999/features").status_code == 404
+    assert client.post("/api/sequences/999/features", json={"type": "Promoter"}).status_code == 404
+
+
+def test_feature_type_is_canonicalised(client):
+    """Feature type matching is case insensitive and stores the taxonomy spelling."""
+    reagent = _create_reagent(client)
+    sequence = _create_sequence(client, reagent["id"])
+
+    created = _create_feature(client, sequence["id"], type="promoter")
+    assert created["type"] == "Promoter"
+
+
+def test_feature_type_must_match_sequence_type(client):
+    """Feature types follow the taxonomy of the sequence type."""
+    reagent = _create_reagent(client)
+    dna = _create_sequence(client, reagent["id"])
+    protein = _create_sequence(client, reagent["id"], sequence_type="PROTEIN", sequence="MKV")
+    rna = _create_sequence(client, reagent["id"], sequence_type="RNA", sequence="AUGC")
+
+    assert _create_feature(client, dna["id"], type="Tag")["type"] == "Tag"
+    assert _create_feature(client, protein["id"], type="Tag")["type"] == "Tag"
+
+    wrong = client.post(f"/api/sequences/{protein['id']}/features", json={"type": "Promoter"})
+    assert wrong.status_code == 400
+
+    no_rna_taxonomy = client.post(f"/api/sequences/{rna['id']}/features", json={"type": "Tag"})
+    assert no_rna_taxonomy.status_code == 400
+
+
+def test_feature_positions_and_direction_are_validated(client):
+    """Feature coordinates must be a zero pair or an ordered positive pair."""
+    reagent = _create_reagent(client)
+    sequence = _create_sequence(client, reagent["id"])
+
+    inverted = client.post(
+        f"/api/sequences/{sequence['id']}/features",
+        json={"type": "Promoter", "start": 20, "end": 10},
+    )
+    assert inverted.status_code == 400
+
+    half_pair = client.post(
+        f"/api/sequences/{sequence['id']}/features",
+        json={"type": "Promoter", "start": 0, "end": 10},
+    )
+    assert half_pair.status_code == 400
+
+    negative = client.post(
+        f"/api/sequences/{sequence['id']}/features",
+        json={"type": "Promoter", "start": -1, "end": 10},
+    )
+    assert negative.status_code == 400
+
+    bad_direction = client.post(
+        f"/api/sequences/{sequence['id']}/features",
+        json={"type": "Promoter", "start": 1, "end": 10, "direction": "sideways"},
+    )
+    assert bad_direction.status_code == 400
+
+    unresolved = _create_feature(client, sequence["id"], start=0, end=0, direction="reverse")
+    assert unresolved["start"] == 0
+    assert unresolved["end"] == 0
+    assert unresolved["direction"] == "reverse"
+
+
+def test_duplicate_feature_is_rejected(client):
+    """The identical feature cannot be stored twice on one sequence."""
+    reagent = _create_reagent(client)
+    sequence = _create_sequence(client, reagent["id"])
+
+    _create_feature(client, sequence["id"])
+    duplicate = client.post(f"/api/sequences/{sequence['id']}/features", json={"type": "Promoter", "name": "CMV", "start": 10, "end": 20})
+    assert duplicate.status_code == 400
+
+
+def test_update_feature(client):
+    """A feature can be partially updated."""
+    reagent = _create_reagent(client)
+    sequence = _create_sequence(client, reagent["id"])
+    created = _create_feature(client, sequence["id"])
+
+    updated = client.put(f"/api/features/{created['id']}", json={"name": "EF1a", "start": 30, "end": 40})
+    assert updated.status_code == 200
+    body = updated.get_json()["item"]
+    assert body["name"] == "EF1a"
+    assert body["start"] == 30
+    assert body["size"] == 10
+
+
+def test_update_feature_rejects_duplicate(client):
+    """Updating a feature onto an existing one is refused."""
+    reagent = _create_reagent(client)
+    sequence = _create_sequence(client, reagent["id"])
+    _create_feature(client, sequence["id"])
+    second = _create_feature(client, sequence["id"], name="EF1a")
+
+    response = client.put(f"/api/features/{second['id']}", json={"name": "CMV"})
+    assert response.status_code == 400
+
+
+def test_get_update_and_delete_feature_not_found(client):
+    """Unknown feature identifiers return 404 from every route."""
+    assert client.get("/api/features/999").status_code == 404
+    assert client.put("/api/features/999", json={"name": "x"}).status_code == 404
+    assert client.delete("/api/features/999").status_code == 404
+
+
+def test_delete_feature(client):
+    """A feature can be deleted, and is then absent."""
+    reagent = _create_reagent(client)
+    sequence = _create_sequence(client, reagent["id"])
+    created = _create_feature(client, sequence["id"])
+
+    assert client.delete(f"/api/features/{created['id']}").status_code == 204
+    assert client.get(f"/api/features/{created['id']}").status_code == 404
+
+
+def test_delete_sequence_cascades_features(client):
+    """Deleting a sequence removes its features."""
+    reagent = _create_reagent(client)
+    sequence = _create_sequence(client, reagent["id"])
+    feature = _create_feature(client, sequence["id"])
+
+    assert client.delete(f"/api/sequences/{sequence['id']}").status_code == 204
+    assert client.get(f"/api/features/{feature['id']}").status_code == 404
+
+
+def test_service_features_converts_to_value_objects(client):
+    """Stored features convert to the pure service value objects."""
+    from app.services import SequenceStoreService
+
+    reagent = _create_reagent(client)
+    sequence = _create_sequence(client, reagent["id"])
+    _create_feature(client, sequence["id"], type="5' Cloning Site", name="EcoRI", start=1, end=6)
+
+    converted = SequenceStoreService().service_features(sequence["id"])
+    assert len(converted) == 1
+    feature = converted[0]
+    assert feature.get_feature_type() == "5' Cloning Site"
+    assert feature.get_feature_name() == "EcoRI"
+    assert feature.get_feature_start() == 1
+    assert feature.get_feature_end() == 6
+    assert feature.get_feature_size() == 5

@@ -1,13 +1,12 @@
-"""JSON API endpoints for ReagentVault stored sequences.
+"""JSON API endpoints for ReagentVault stored sequences and features.
 
 Role: exposes the sequence records owned by reagents, their CRUD operations,
-and the computed properties endpoint of the JSON API.
+the computed properties endpoint, and the features annotated on a sequence.
 
 Direction of control: request payloads are parsed here and validated by the
 sequence store service; responses are JSON envelopes.
 
-Known gaps: sequence features, assembly, export, and oligo endpoints are not
-added yet.
+Known gaps: assembly, export, and oligo endpoints are not added yet.
 """
 
 from flask import jsonify, request
@@ -123,3 +122,108 @@ def get_sequence_properties(sequence_id: int):
         return jsonify(error=f"Sequence {sequence_id} not found."), 404
 
     return jsonify(item=result), 200
+
+
+# ---------------------------------------------------------------------
+# Features annotated on a sequence
+# ---------------------------------------------------------------------
+
+
+@api.get("/sequences/<int:sequence_id>/features")
+def list_sequence_features(sequence_id: int):
+    """List the features of a stored sequence.
+
+    :return: JSON response with an ``items`` array; HTTP 404 when the sequence
+        does not exist.
+    """
+    if sequence_store_service.get_sequence(sequence_id) is None:
+        return jsonify(error=f"Sequence {sequence_id} not found."), 404
+
+    items = sequence_store_service.list_features(sequence_id)
+    return jsonify(items=[item.to_dict() for item in items]), 200
+
+
+@api.post("/sequences/<int:sequence_id>/features")
+def create_sequence_feature(sequence_id: int):
+    """Annotate a stored sequence with a feature.
+
+    :return: JSON response with the created feature; HTTP 201 on success.
+    :failure: HTTP 400 when the payload is invalid, HTTP 404 when the sequence
+        is absent.
+    """
+    payload = request.get_json(silent=True) or {}
+    try:
+        record = sequence_store_service.create_feature(
+            sequence_id=sequence_id,
+            feature_type=payload.get("type"),
+            feature_name=payload.get("name"),
+            start=payload.get("start"),
+            end=payload.get("end"),
+            direction=payload.get("direction"),
+            descriptor_type=payload.get("descriptor_type"),
+            descriptor_name=payload.get("descriptor_name"),
+        )
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+
+    if record is None:
+        return jsonify(error=f"Sequence {sequence_id} not found."), 404
+
+    return jsonify(item=record.to_dict()), 201
+
+
+@api.get("/features/<int:feature_id>")
+def get_feature(feature_id: int):
+    """Fetch a sequence feature by identifier.
+
+    :return: JSON response with the feature; HTTP 404 when absent.
+    """
+    record = sequence_store_service.get_feature(feature_id)
+    if record is None:
+        return jsonify(error=f"Feature {feature_id} not found."), 404
+
+    return jsonify(item=record.to_dict()), 200
+
+
+@api.put("/features/<int:feature_id>")
+def update_feature(feature_id: int):
+    """Apply a partial update to a sequence feature.
+
+    :return: JSON response with the updated feature; HTTP 200 on success.
+    :failure: HTTP 400 when the update is invalid, HTTP 404 when absent.
+    """
+    payload = request.get_json(silent=True) or {}
+    # The API names the fields type and name; the model calls them
+    # feature_type and feature_name. Map them here so a partial update keeps
+    # the same vocabulary as create.
+    updates = {}
+    if "type" in payload:
+        updates["feature_type"] = payload["type"]
+    if "name" in payload:
+        updates["feature_name"] = payload["name"]
+    for key in ("start", "end", "direction", "descriptor_type", "descriptor_name"):
+        if key in payload:
+            updates[key] = payload[key]
+
+    try:
+        record = sequence_store_service.update_feature(feature_id, updates=updates)
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+
+    if record is None:
+        return jsonify(error=f"Feature {feature_id} not found."), 404
+
+    return jsonify(item=record.to_dict()), 200
+
+
+@api.delete("/features/<int:feature_id>")
+def delete_feature(feature_id: int):
+    """Delete a sequence feature.
+
+    :return: empty response with HTTP 204 on success, HTTP 404 when absent.
+    """
+    deleted = sequence_store_service.delete_feature(feature_id)
+    if not deleted:
+        return jsonify(error=f"Feature {feature_id} not found."), 404
+
+    return "", 204

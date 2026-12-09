@@ -11,7 +11,18 @@ from .prep import Prep
 from .reagent import Reagent
 from .reagent_type import ReagentType
 from .sequence import Sequence
+from .sequence_feature import SequenceFeatureRecord
 from .user import User
 from .well import Well
 
-__all__ = ["Chemical", "Container", "Prep", "Reagent", "ReagentType", "Sequence", "User", "Well"]
+__all__ = [
+    "Chemical",
+    "Container",
+    "Prep",
+    "Reagent",
+    "ReagentType",
+    "Sequence",
+    "SequenceFeatureRecord",
+    "User",
+    "Well",
+]

@@ -7,10 +7,10 @@ window.
 Direction of control: the class maps onto the ``sequence`` table; services and
 API layers read and write instances through it.
 
-Known gaps: sequence features (annotations, cloning sites, linkers) are not
-modelled yet; they are the next change. Derived values such as molecular
-weight, GC content, and melting temperature are not stored, because the
-sequence service recomputes them from the sequence text.
+Known gaps: sequence features are owned through the ``SequenceFeatureRecord``
+model, but feature-specific qualifier tables are not modelled. Derived values
+such as molecular weight, GC content, and melting temperature are not stored,
+because the sequence service recomputes them from the sequence text.
 """
 
 from datetime import datetime, timezone
@@ -61,6 +61,12 @@ class Sequence(db.Model):
     )
 
     reagent = db.relationship("Reagent", back_populates="sequences")
+    features = db.relationship(
+        "SequenceFeatureRecord",
+        back_populates="sequence",
+        cascade="all, delete-orphan",
+        order_by="SequenceFeatureRecord.start, SequenceFeatureRecord.id",
+    )
 
     def __repr__(self) -> str:
         """Return a human readable representation of this sequence record."""

@@ -9,16 +9,22 @@ this service validates input, reads and writes ``Sequence`` rows through the
 SQLAlchemy session, and delegates every calculation to ``SequenceService``,
 which stays pure and database free.
 
-Known gaps: sequence features, vector assembly, exports, and oligo profiles are
-not stored yet; each arrives in a later change. No audit trail is written, and
-updates replace the stored sequence text in place.
+Known gaps: vector assembly, exports, and oligo profiles are not stored yet;
+each arrives in a later change. Feature types are limited to the legacy
+taxonomy. No audit trail is written, and updates replace stored text in place.
 """
 
 from datetime import datetime, timezone
 
 from ..db import db
-from ..models import Reagent, Sequence
-from .sequence_service import SequenceService
+from ..models import Reagent, Sequence, SequenceFeatureRecord
+from .sequence_service import (
+    DNA_FEATURE_TYPES,
+    PROTEIN_FEATURE_TYPES,
+    RNA_FEATURE_TYPES,
+    SequenceFeature,
+    SequenceService,
+)
 
 # The sequence types the store accepts. They mirror the legacy
 # Sequences_tbl.seqTypeID values (1 DNA, 2 protein, 3 RNA), but are stored as
@@ -49,6 +55,16 @@ _ALPHABETS = {
 # returns meaningless values below this length, so the properties response
 # omits tm_nn for short oligos instead of refusing the whole response.
 _MIN_TM_NN_LENGTH = 8
+
+# Feature taxonomy per sequence type, from the legacy sequence classes. The
+# RNA list is empty in the legacy code, so RNA features are refused until a
+# taxonomy is defined. Cloning sites and linkers are feature types, not
+# separate tables.
+_FEATURE_TYPES = {
+    "DNA": DNA_FEATURE_TYPES,
+    "RNA": RNA_FEATURE_TYPES,
+    "PROTEIN": PROTEIN_FEATURE_TYPES,
+}
 
 
 class SequenceStoreService:
@@ -367,3 +383,326 @@ class SequenceStoreService:
             "length": len(text),
             "properties": properties,
         }
+
+    # ------------------------------------------------------------------
+    # Feature operations
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _clean_feature_type(feature_type, sequence_type: str) -> str:
+        """Validate a feature type against the taxonomy of its sequence type.
+
+        The match is case insensitive and the canonical taxonomy spelling is
+        returned, so stored feature types are consistent.
+
+        :param feature_type: feature type as entered, for example "promoter".
+        :param sequence_type: one of DNA, RNA, or PROTEIN.
+        :return: the canonical feature type name.
+        :failure: raises ValueError when the type is blank, too long, not in
+            the taxonomy, or when the sequence type has no taxonomy yet (RNA).
+        """
+        cleaned = str(feature_type or "").strip()
+        if not cleaned:
+            raise ValueError("Feature type must not be blank.")
+        if len(cleaned) > 128:
+            raise ValueError("Feature type must not exceed 128 characters.")
+
+        known_types = _FEATURE_TYPES[sequence_type]
+        if not known_types:
+            raise ValueError(f"No {sequence_type} feature types are defined yet.")
+
+        for known in known_types:
+            if known.lower() == cleaned.lower():
+                return known
+
+        raise ValueError(f"Feature type '{cleaned}' is not a known {sequence_type} feature type.")
+
+    @staticmethod
+    def _clean_feature_text(value, max_length: int, field_name: str) -> str:
+        """Normalize an optional text field of a feature.
+
+        :param value: text value, or None.
+        :param max_length: maximum allowed length in characters.
+        :param field_name: field name used in the error message.
+        :return: the trimmed text, empty when the value is absent.
+        :failure: raises ValueError when the text is longer than max_length.
+        """
+        cleaned = str(value if value is not None else "").strip()
+        if len(cleaned) > max_length:
+            raise ValueError(f"{field_name} must not exceed {max_length} characters.")
+        return cleaned
+
+    @staticmethod
+    def _clean_feature_positions(start, end):
+        """Validate feature coordinates.
+
+        :param start: one based inclusive start, zero when unresolved, or None.
+        :param end: one based inclusive end, zero when unresolved, or None.
+        :return: the pair of integers, with None read as zero.
+        :failure: raises ValueError when a value is not a non-negative integer,
+            when only one of the pair is zero, or when start is greater than end.
+        """
+        start = 0 if start is None else start
+        end = 0 if end is None else end
+
+        for value in (start, end):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError("Feature start and end must be non-negative integers.")
+
+        if (start == 0) != (end == 0):
+            raise ValueError("Feature start and end must both be zero or both be positive.")
+        if start > end:
+            raise ValueError("Feature start must not be greater than end.")
+        return start, end
+
+    @staticmethod
+    def _clean_direction(direction) -> str:
+        """Normalize a feature direction.
+
+        :param direction: "forward", "reverse", or None for the default.
+        :return: "forward" or "reverse".
+        :failure: raises ValueError for any other value.
+        """
+        cleaned = str(direction or "forward").strip().lower() or "forward"
+        if cleaned not in ("forward", "reverse"):
+            raise ValueError("Feature direction must be 'forward' or 'reverse'.")
+        return cleaned
+
+    def _find_duplicate_feature(
+        self,
+        sequence_id: int,
+        feature_type: str,
+        feature_name: str,
+        start: int,
+        end: int,
+        direction: str,
+        descriptor_type: str,
+        descriptor_name: str,
+        exclude_id: int | None = None,
+    ):
+        """Return an identical feature on the same sequence, if any.
+
+        :param sequence_id: owning sequence identifier.
+        :param feature_type: canonical feature type.
+        :param feature_name: feature value.
+        :param start: one based inclusive start, or zero.
+        :param end: one based inclusive end, or zero.
+        :param direction: "forward" or "reverse".
+        :param descriptor_type: descriptor category.
+        :param descriptor_name: descriptor value.
+        :param exclude_id: identifier to leave out, used on update.
+        :return: the duplicate SequenceFeatureRecord or None.
+        """
+        query = db.session.query(SequenceFeatureRecord).filter(
+            SequenceFeatureRecord.sequence_id == sequence_id,
+            SequenceFeatureRecord.feature_type == feature_type,
+            SequenceFeatureRecord.feature_name == feature_name,
+            SequenceFeatureRecord.start == start,
+            SequenceFeatureRecord.end == end,
+            SequenceFeatureRecord.direction == direction,
+            SequenceFeatureRecord.descriptor_type == descriptor_type,
+            SequenceFeatureRecord.descriptor_name == descriptor_name,
+        )
+        if exclude_id is not None:
+            query = query.filter(SequenceFeatureRecord.id != exclude_id)
+        return query.first()
+
+    def create_feature(
+        self,
+        sequence_id: int,
+        feature_type,
+        feature_name="",
+        start=0,
+        end=0,
+        direction="forward",
+        descriptor_type="",
+        descriptor_name="",
+    ):
+        """Create an annotation on a stored sequence.
+
+        :param sequence_id: identifier of the owning sequence.
+        :param feature_type: taxonomy value, matched case insensitively.
+        :param feature_name: optional feature value, such as an enzyme name or
+            linker sequence.
+        :param start: one based inclusive start, or zero when unresolved.
+        :param end: one based inclusive end, or zero when unresolved.
+        :param direction: "forward" or "reverse".
+        :param descriptor_type: optional descriptor category.
+        :param descriptor_name: optional descriptor value.
+        :return: the persisted SequenceFeatureRecord, or None when the
+            sequence is absent.
+        :failure: raises ValueError when a field is invalid or the identical
+            feature already exists on the sequence.
+        """
+        sequence = self.get_sequence(sequence_id)
+        if sequence is None:
+            return None
+
+        clean_type = self._clean_feature_type(feature_type, sequence.sequence_type)
+        clean_name = self._clean_feature_text(feature_name, 255, "Feature name")
+        clean_start, clean_end = self._clean_feature_positions(start, end)
+        clean_direction = self._clean_direction(direction)
+        clean_descriptor_type = self._clean_feature_text(descriptor_type, 128, "Descriptor type")
+        clean_descriptor_name = self._clean_feature_text(descriptor_name, 255, "Descriptor name")
+
+        if (
+            self._find_duplicate_feature(
+                sequence.id,
+                clean_type,
+                clean_name,
+                clean_start,
+                clean_end,
+                clean_direction,
+                clean_descriptor_type,
+                clean_descriptor_name,
+            )
+            is not None
+        ):
+            raise ValueError("The same feature already exists on this sequence.")
+
+        record = SequenceFeatureRecord(
+            sequence_id=sequence.id,
+            feature_type=clean_type,
+            feature_name=clean_name,
+            start=clean_start,
+            end=clean_end,
+            direction=clean_direction,
+            descriptor_type=clean_descriptor_type,
+            descriptor_name=clean_descriptor_name,
+        )
+        db.session.add(record)
+        db.session.commit()
+        db.session.refresh(record)
+        return record
+
+    def list_features(self, sequence_id: int) -> list:
+        """List the features of a sequence, ordered by start position.
+
+        :param sequence_id: owning sequence identifier.
+        :return: list of SequenceFeatureRecord objects; empty when none.
+        """
+        return (
+            db.session.query(SequenceFeatureRecord)
+            .filter(SequenceFeatureRecord.sequence_id == sequence_id)
+            .order_by(SequenceFeatureRecord.start, SequenceFeatureRecord.id)
+            .all()
+        )
+
+    def get_feature(self, feature_id: int):
+        """Fetch a feature by its identifier.
+
+        :param feature_id: feature database identifier.
+        :return: matching SequenceFeatureRecord or None when absent.
+        """
+        return db.session.get(SequenceFeatureRecord, feature_id)
+
+    def update_feature(self, feature_id: int, updates: dict):
+        """Apply a partial update to a feature.
+
+        :param feature_id: identifier of the feature to update.
+        :param updates: mapping of field names to replacement values; supported
+            keys are feature_type, feature_name, start, end, direction,
+            descriptor_type, and descriptor_name.
+        :return: the updated SequenceFeatureRecord, or None when absent.
+        :failure: raises ValueError when a replacement is invalid or creates a
+            duplicate feature on the same sequence.
+        """
+        record = self.get_feature(feature_id)
+        if record is None:
+            return None
+
+        sequence_type = record.sequence.sequence_type
+
+        feature_type = (
+            self._clean_feature_type(updates["feature_type"], sequence_type)
+            if "feature_type" in updates
+            else record.feature_type
+        )
+        feature_name = (
+            self._clean_feature_text(updates["feature_name"], 255, "Feature name")
+            if "feature_name" in updates
+            else record.feature_name
+        )
+        start = updates["start"] if "start" in updates else record.start
+        end = updates["end"] if "end" in updates else record.end
+        start, end = self._clean_feature_positions(start, end)
+        direction = self._clean_direction(updates["direction"]) if "direction" in updates else record.direction
+        descriptor_type = (
+            self._clean_feature_text(updates["descriptor_type"], 128, "Descriptor type")
+            if "descriptor_type" in updates
+            else record.descriptor_type
+        )
+        descriptor_name = (
+            self._clean_feature_text(updates["descriptor_name"], 255, "Descriptor name")
+            if "descriptor_name" in updates
+            else record.descriptor_name
+        )
+
+        if (
+            self._find_duplicate_feature(
+                record.sequence_id,
+                feature_type,
+                feature_name,
+                start,
+                end,
+                direction,
+                descriptor_type,
+                descriptor_name,
+                exclude_id=record.id,
+            )
+            is not None
+        ):
+            raise ValueError("The same feature already exists on this sequence.")
+
+        record.feature_type = feature_type
+        record.feature_name = feature_name
+        record.start = start
+        record.end = end
+        record.direction = direction
+        record.descriptor_type = descriptor_type
+        record.descriptor_name = descriptor_name
+        record.updated_at = datetime.now(timezone.utc)
+        db.session.commit()
+        db.session.refresh(record)
+        return record
+
+    def delete_feature(self, feature_id: int) -> bool:
+        """Delete a feature.
+
+        :param feature_id: identifier of the feature to delete.
+        :return: True when deleted, False when the feature was absent.
+        """
+        record = self.get_feature(feature_id)
+        if record is None:
+            return False
+
+        db.session.delete(record)
+        db.session.commit()
+        return True
+
+    @staticmethod
+    def to_service_feature(feature: SequenceFeatureRecord) -> SequenceFeature:
+        """Convert a stored feature to the pure service value object.
+
+        :param feature: stored feature record.
+        :return: SequenceFeature with the same type, name, coordinates,
+            direction, and descriptor.
+        :failure: none.
+        """
+        return SequenceFeature(
+            feature.feature_type,
+            feature.feature_name,
+            feature.start,
+            feature.end,
+            feature.direction,
+            feature.descriptor_type,
+            feature.descriptor_name,
+        )
+
+    def service_features(self, sequence_id: int) -> list:
+        """Return the features of a sequence as pure service value objects.
+
+        :param sequence_id: owning sequence identifier.
+        :return: list of SequenceFeature objects, ordered by start position.
+        """
+        return [self.to_service_feature(feature) for feature in self.list_features(sequence_id)]

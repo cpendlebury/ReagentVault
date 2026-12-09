@@ -30,7 +30,7 @@ conventions and limitations below were established by a validity review
 | Template linearisation | Added (not in legacy): unique cutters outside the ORF, nearest to the ORF end | Constructed circular template with hand-computed cut positions |
 | ORF scanning (`findVectorORFs`) | Ported | Regression tests; reverse-frame report, overlap labels, and splice ORFs ported. |
 | Restriction analysis | Ported; linear and circular maps; band and full analysis output ported | Biopython `Bio.Restriction`; regression and cross-check tests. |
-| Sequence features and annotations | Ported (model and feature types); storage and scoping pending | Unit tests. |
+| Sequence features and annotations | Ported (model and feature types); storage against sequences added, scoping pending | Unit tests and API tests. |
 | Translation, codons with N | Ported; such codons translate to X so coordinates stay aligned | Unit tests on hand-built sequences |
 | Splice ORFs (`getSpliceORFs`) | Ported; coordinates mapped back to the original vector | Hand-derived coordinates on a constructed donor and acceptor pair |
 | LoxP recombination assembly | Ported | Regression tests with hand-computed sequences |
@@ -218,8 +218,10 @@ coordinates, and optionally a descriptor.
 - Protein translations carry the legacy default features, "Cleavage Site",
   "Miscellaneous", and "Tag"; callers may attach a custom feature list.
 
-Storing features against reagents and scoping them to vector or insert types
-is still pending.
+Features are stored against sequences, with the legacy taxonomy selected by
+sequence type. Scoping them to vector or insert types is still pending, and
+RNA has no feature taxonomy in the legacy code, so RNA features are refused.
+Cloning sites and linkers are stored as features with their own types.
 
 ## Validation rules
 
@@ -328,6 +330,17 @@ From the checklist in the formal plan, section 13:
   parameters and temperature, so it is recorded here and not implemented.
 
 ## Change log
+
+- **Stored sequence features (added, not legacy).** The `sequence_feature`
+  table annotates a stored sequence with the legacy feature fields: taxonomy
+  type, value, one based inclusive coordinates, direction, and descriptor
+  pair. Feature types are matched case insensitively against the taxonomy of
+  the sequence type and stored in canonical spelling; cloning sites and
+  linkers are features, not separate tables. Coordinates are both zero or both
+  positive with start not greater than end, and the identical feature cannot
+  be stored twice. Stored features convert to the service's `SequenceFeature`
+  value object, which is the input the assembly, map, and export kernels take.
+  RNA features are refused because the legacy taxonomy defines none.
 
 - **Stored sequences and property API (added, not legacy).** The `sequence`
   table stores DNA, RNA, and protein sequences against a reagent, one per type

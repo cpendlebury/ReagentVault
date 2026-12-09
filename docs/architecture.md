@@ -71,7 +71,7 @@ do not build HTTP responses.
 | `LocationService` | Containers, wells, preps. |
 | `UserService` | User creation, lookup, credential check. |
 | `SequenceService` | DNA and protein calculations, the sequence feature model, restriction analysis and map output, reading frames and splice ORFs, vector assembly (LoxP, non-recombinant, hybrid, Gateway), primer and oligo content, and GenBank and FASTA content. No database state. |
-| `SequenceStoreService` | Stored sequences: validation of type, IUPAC alphabet, role and coordinates; persistence; and dispatch of a stored sequence to `SequenceService` for its computed properties. |
+| `SequenceStoreService` | Stored sequences and features: validation of type, IUPAC alphabet, role, coordinates, and feature taxonomy; persistence; conversion of stored features to `SequenceFeature`; and dispatch of a stored sequence to `SequenceService` for its computed properties. |
 
 ## Models
 
@@ -86,7 +86,8 @@ are declared on both sides with `back_populates`.
 | `Container` | `container` | has many `Well` (deleted with the container) |
 | `Well` | `well` | belongs to `Container`; has many `Prep` |
 | `Prep` | `prep` | optional `Reagent` and `Well` |
-| `Sequence` | `sequence` | belongs to `Reagent` (deleted with it); unique per reagent, type, and role |
+| `Sequence` | `sequence` | belongs to `Reagent` (deleted with it); has many `SequenceFeatureRecord` (deleted with it); unique per reagent, type, and role |
+| `SequenceFeatureRecord` | `sequence_feature` | belongs to `Sequence` (deleted with it) |
 | `User` | `user` | none |
 
 General reagent and container properties are stored in a JSON column named
@@ -126,6 +127,7 @@ The reagent, location, and sequence logic is ported from OpenFreezer's Python
 | `LocationService` well labelling, container geometry | `well.py`, `container.py` |
 | `ReagentType`, `Reagent` | `reagent.py`, `reagent_handler.py` (generic parts only) |
 | `Sequence`, `SequenceStoreService` | `Sequences_tbl` and the sequence rows of `ReagentPropList_tbl` |
+| `SequenceFeatureRecord` | the feature rows of `ReagentPropList_tbl`, with their category, value, positions, direction, and descriptor |
 | `Chemical` | chemical fields in `reagent_handler.py` |
 
 Parts of OpenFreezer that are not yet ported are listed in
