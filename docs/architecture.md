@@ -33,9 +33,9 @@ computation with no database access.
 | `app/config.py` | `Configuration` (production base) and `TestingConfig` (in-memory SQLite, CSRF disabled). |
 | `app/db.py` | The shared `SQLAlchemy()` instance. Models import `db` from here. |
 | `app/api/` | Blueprint `api` at `/api`, with one module per resource group. |
-| `app/models/` | ORM models: `ReagentType`, `Reagent`, `Chemical`, `Container`, `Well`, `Prep`, `Sequence`, `User`. |
-| `app/services/` | `ReagentService`, `LocationService`, `UserService`, `SequenceService`, `SequenceStoreService`, and the `ProteinSequence` value object. |
-| `tests/` | pytest suite: `test_health.py`, `test_auth.py`, `test_csrf_and_cli.py`, `test_reagents_api.py`, `test_locations_api.py`, `test_sequences_api.py`, `test_sequence_service.py`. |
+| `app/models/` | ORM models: `ReagentType`, `Reagent`, `Chemical`, `Container`, `Well`, `Prep`, `Sequence`, `SequenceFeatureRecord`, `Oligo`, `User`. |
+| `app/services/` | `ReagentService`, `LocationService`, `UserService`, `SequenceService`, `SequenceStoreService`, `OligoService`, and the `ProteinSequence` value object. |
+| `tests/` | pytest suite: `test_health.py`, `test_auth.py`, `test_csrf_and_cli.py`, `test_reagents_api.py`, `test_locations_api.py`, `test_sequences_api.py`, `test_oligos_api.py`, `test_sequence_service.py`. |
 
 ## Application factory
 
@@ -71,7 +71,8 @@ do not build HTTP responses.
 | `LocationService` | Containers, wells, preps. |
 | `UserService` | User creation, lookup, credential check. |
 | `SequenceService` | DNA and protein calculations, the sequence feature model, restriction analysis and map output, reading frames and splice ORFs, vector assembly (LoxP, non-recombinant, hybrid, Gateway), primer and oligo content, and GenBank and FASTA content. No database state. |
-| `SequenceStoreService` | Stored sequences and features: validation of type, IUPAC alphabet, role, coordinates, and feature taxonomy; persistence; conversion of stored features to `SequenceFeature`; and dispatch of a stored sequence to `SequenceService` for its computed properties. |
+| `SequenceStoreService` | Stored sequences and features: validation of type, IUPAC alphabet, role, coordinates, and feature taxonomy; persistence; conversion of stored features to `SequenceFeature`; dispatch of a stored sequence to `SequenceService` for its computed properties; assembly inputs; restriction analysis; and GenBank and FASTA export content. |
+| `OligoService` | Oligo profiles of reagents, the sequencing oligo selection, the sequencing primer map, and the drawn oligo map PDF. |
 
 ## Models
 
@@ -88,6 +89,7 @@ are declared on both sides with `back_populates`.
 | `Prep` | `prep` | optional `Reagent` and `Well` |
 | `Sequence` | `sequence` | belongs to `Reagent` (deleted with it); has many `SequenceFeatureRecord` (deleted with it); unique per reagent, type, and role |
 | `SequenceFeatureRecord` | `sequence_feature` | belongs to `Sequence` (deleted with it) |
+| `Oligo` | `oligo` | belongs to `Reagent` (deleted with it); one profile per reagent |
 | `User` | `user` | none |
 
 General reagent and container properties are stored in a JSON column named
@@ -128,6 +130,7 @@ The reagent, location, and sequence logic is ported from OpenFreezer's Python
 | `ReagentType`, `Reagent` | `reagent.py`, `reagent_handler.py` (generic parts only) |
 | `Sequence`, `SequenceStoreService` | `Sequences_tbl` and the sequence rows of `ReagentPropList_tbl` |
 | `SequenceFeatureRecord` | the feature rows of `ReagentPropList_tbl`, with their category, value, positions, direction, and descriptor |
+| `Oligo`, `OligoService` | oligo rows and properties of `Reagents_tbl`/`ReagentPropList_tbl`, and `vector_oligos.py` |
 | `Chemical` | chemical fields in `reagent_handler.py` |
 
 Parts of OpenFreezer that are not yet ported are listed in

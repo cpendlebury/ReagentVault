@@ -35,7 +35,7 @@ conventions and limitations below were established by a validity review
 | Splice ORFs (`getSpliceORFs`) | Ported; coordinates mapped back to the original vector | Hand-derived coordinates on a constructed donor and acceptor pair |
 | LoxP recombination assembly | Ported | Regression tests with hand-computed sequences |
 | Non-recombinant assembly, including degenerate sites | Ported; overhangs at degenerate cuts compared on the sequence | Hand-derived sequences; Biopython search positions |
-| Oligo map, sequencing primer mapping, GenBank and FASTA content | Ported as content and drawing kernels; database wiring pending | Unit tests; GenBank and FASTA parsed with Biopython |
+| Oligo map and sequencing primer mapping | Ported; wired to stored oligo profiles and vector sequences | Unit and API tests; the map is rendered as a PDF |
 | Hybrid cloning sites (with optional linkers, degenerate sites) | Ported; the legacy 5' fallback pending | Hand-derived sequences; junction from Biopython cut markers and the bases at the cut |
 | Gateway entry and expression clones | Ported (BP and LR reactions); no linker support, as in the legacy routines | Hand-derived sequences; chained entry to expression case |
 | Vector map drawing (`drawMap`) | Circle, unit marker, feature arcs, labels, and legend ported. `drawMap2` is not ported: it is an unused prototype in the legacy code | Geometry tests with hand-derived angles and a render test |
@@ -257,8 +257,8 @@ Cloning sites and linkers are stored as features with their own types.
   derived linkers, non-recombinant assembly (including degenerate sites), hybrid
   assembly with optional linkers, and Gateway entry and expression clones. Still
   pending: the legacy fallback for the hybrid 5' sequence, linker placement in
-  Gateway clones. Primer mapping is ported as a
-  content kernel, and its database wiring is pending.
+  Gateway clones. Primer mapping and the oligo map are wired to stored oligo
+  profiles.
 
 ## Verification
 
@@ -331,6 +331,15 @@ From the checklist in the formal plan, section 13:
   parameters and temperature, so it is recorded here and not implemented.
 
 ## Change log
+
+- **Oligo profiles and their mapping output (added, not legacy).** The `oligo`
+  table gives an oligo reagent its legacy display code, protocol, and oligo
+  type, with one profile per reagent and the DNA kept in `sequence`.
+  `OligoService` selects the sequencing oligos (protocol `sequencing`, a stored
+  DNA sequence, the code or `O` plus the reagent id as display id), builds the
+  sequencing primer map with the overlapping vector features and cDNA bounds,
+  and draws the oligo map to a PDF. The map is the sequencing primer map of the
+  vector; the full vector feature map remains the separate `drawMap` port.
 
 - **Restriction analysis and exports over stored sequences (added, not legacy).**
   `SequenceStoreService` runs the restriction search and digest bands on a
@@ -636,7 +645,8 @@ From the checklist in the formal plan, section 13:
 
 - **Vector oligo output port.** The `getOligos` content assembly is covered by
   the same `SequenceService.find_sequencing_primer_map` port and its tests; the
-  database wiring behind the oligo and feature records remains pending.
+  database wiring behind the oligo and feature records was pending at that
+  point and is now provided by the oligo profile API.
 
 - **Vector sequence assembly and insert translation port.** `SequenceService`
   now assembles a recombination vector by replacing the parent vector's single

@@ -6,10 +6,10 @@ properties, and for the linked chemical safety records via relationships.
 Direction of control: the class maps onto the ``reagent`` table; services and
 API layers read and write instances through it.
 
-Known gaps: sequence features, associations and vector/insert/oligo specific
-sub-typing are not modelled yet; the generic reagent record carries general
-properties as an opaque JSON object for now. Sequences are owned through the
-``Sequence`` model.
+Known gaps: associations and vector/insert specific sub-typing are not
+modelled yet; the generic reagent record carries general properties as an
+opaque JSON object for now. Sequences are owned through the ``Sequence``
+model, features through it, and the oligo profile through the ``Oligo`` model.
 """
 
 from datetime import datetime, timezone
@@ -41,6 +41,7 @@ class Reagent(db.Model):
     reagent_type = db.relationship("ReagentType", back_populates="reagents")
     chemicals = db.relationship("Chemical", back_populates="reagent", cascade="all, delete-orphan")
     sequences = db.relationship("Sequence", back_populates="reagent", cascade="all, delete-orphan")
+    oligo = db.relationship("Oligo", back_populates="reagent", uselist=False, cascade="all, delete-orphan")
     preps = db.relationship("Prep", back_populates="reagent")
 
     def __repr__(self) -> str:

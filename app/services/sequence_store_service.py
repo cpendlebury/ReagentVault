@@ -9,7 +9,7 @@ this service validates input, reads and writes ``Sequence`` rows through the
 SQLAlchemy session, and delegates every calculation to ``SequenceService``,
 which stays pure and database free.
 
-Known gaps: oligo profiles are not stored yet; they arrive in a later change.
+Known gaps: oligo profiles are owned by the Oligo model and OligoService.
 Assembly reads stored inputs and returns a preview, which is not persisted.
 Exports are read-only text, not stored files. Feature types are limited to the
 legacy taxonomy. No audit trail is written, and updates replace stored text in

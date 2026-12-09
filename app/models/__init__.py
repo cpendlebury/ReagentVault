@@ -7,6 +7,7 @@ up.
 
 from .chemical import Chemical
 from .container import Container
+from .oligo import Oligo
 from .prep import Prep
 from .reagent import Reagent
 from .reagent_type import ReagentType
@@ -18,6 +19,7 @@ from .well import Well
 __all__ = [
     "Chemical",
     "Container",
+    "Oligo",
     "Prep",
     "Reagent",
     "ReagentType",

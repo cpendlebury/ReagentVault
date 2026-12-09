@@ -237,6 +237,36 @@ All five endpoints need a stored DNA sequence (`404` when the sequence is absent
 | GET | `/api/sequences/{id}/export/genbank` | `200` | Returns `{"item": {"format": "genbank", "content": "..."}}`. The reagent name, type, description, and source fill the header; the accession is the reagent identifier; the stored features become the FEATURES block. `400` when the sequence is not DNA. |
 | GET | `/api/sequences/{id}/export/fasta` | `200` | Returns `{"item": {"format": "fasta", "content": "..."}}` for a DNA, RNA, or protein sequence. A protein sequence uses its stored frame coordinates for the translated window. |
 
+## Oligo profiles
+
+An oligo is a reagent with a DNA sequence and a 1:1 oligo profile. The profile
+carries the legacy display code (`O123`), the protocol (`sequencing` selects it
+for the primer map), and the oligo type. The DNA itself is managed through the
+sequence endpoints.
+
+Fields: `id`, `reagent_id`, `code`, `display_code` (the code, or `O` plus the
+reagent id), `protocol`, `oligo_type`, `created_at`, `updated_at`.
+
+| Method | Path | Success | Notes |
+|---|---|---|---|
+| GET | `/api/oligos` | `200` | Query parameter `protocol` (case-insensitive filter). |
+| GET | `/api/oligos/{id}` | `200` | `404` if absent. |
+| GET | `/api/reagents/{id}/oligo` | `200` | `404` if the reagent has no profile. |
+| POST | `/api/reagents/{id}/oligo` | `201` | Body: `sequence` (optional DNA text; stored through the sequence store), `code`, `protocol`, `oligo_type`. Without `sequence`, the reagent must already have a DNA sequence with role `sequence`. `400` for invalid input, an existing profile, or a code in use; `404` if the reagent is absent. |
+| PUT | `/api/oligos/{id}` | `200` | Partial update of `code`, `protocol`, `oligo_type`. `400` on invalid input or a code in use; `404` if absent. |
+| DELETE | `/api/oligos/{id}` | `204` | Deletes the profile only; the reagent and its sequence stay. `404` if absent. |
+
+### Sequencing primer map and oligo map
+
+Both routes read the DNA sequence of the vector reagent and the oligos whose
+protocol is `sequencing`. They return `404` for an unknown reagent and `400`
+when the vector has no DNA sequence.
+
+| Method | Path | Success | Notes |
+|---|---|---|---|
+| GET | `/api/reagents/{id}/sequencing-primers` | `200` | `{"item": {"content": "..."}}`, the primer map text with the overlapping vector features and the cDNA bounds when a cDNA feature is stored. |
+| GET | `/api/reagents/{id}/oligo-map` | `200` | The drawn oligo map as a PDF document (`application/pdf`), not JSON. |
+
 ## Containers
 
 Fields: `id`, `type`, `size`, `rows`, `cols`, `num_wells`, `name`,
