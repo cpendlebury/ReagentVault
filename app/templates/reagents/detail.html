@@ -6,6 +6,15 @@
 <p><a href="{{ url_for('web.list_reagents') }}">← Reagents</a></p>
 <h1>{{ reagent.name }}</h1>
 
+<div class="actions">
+  <a role="button" href="{{ url_for('web.edit_reagent', reagent_id=reagent.id) }}">Edit</a>
+  <form method="post" action="{{ url_for('web.delete_reagent', reagent_id=reagent.id) }}"
+        x-data @submit="if (!confirm('Delete this reagent and its records?')) $event.preventDefault()">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="secondary outline">Delete</button>
+  </form>
+</div>
+
 <table class="properties">
   <tbody>
     <tr><th scope="row">ID</th><td>{{ reagent.id }}</td></tr>

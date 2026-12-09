@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}{{ "Edit" if reagent_type else "New" }} reagent type · ReagentVault{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('web.list_reagent_types') }}">← Reagent types</a></p>
+<h1>{{ "Edit" if reagent_type else "New" }} reagent type</h1>
+
+{% if error %}
+<p class="error" role="alert">{{ error }}</p>
+{% endif %}
+
+<form method="post"
+      action="{{ url_for('web.update_reagent_type', reagent_type_id=reagent_type.id) if reagent_type else url_for('web.create_reagent_type') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <label>
+    Name
+    <input name="name" value="{{ form['name'] or '' }}" maxlength="128" required autofocus>
+  </label>
+
+  <label>
+    Status
+    <input name="status" value="{{ form['status'] or 'ACTIVE' }}">
+  </label>
+
+  <label>
+    Description
+    <textarea name="description">{{ form['description'] or '' }}</textarea>
+  </label>
+
+  <button type="submit">{{ "Save" if reagent_type else "Create" }}</button>
+</form>
+{% endblock %}

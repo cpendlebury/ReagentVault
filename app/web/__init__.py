@@ -8,8 +8,9 @@ Direction of control: the application factory registers this blueprint; a
 before_request guard sends unauthenticated page requests to the login page,
 and the route modules render templates from the services.
 
-Known gaps: only the shell, login, and read-only reagent browsing exist. Forms
-for reagents, locations, sequences, and oligos are not added yet.
+Known gaps: the shell, login, reagent browsing, and the reagent and reagent
+type forms exist. Forms for locations, sequences, and oligos are not added
+yet.
 """
 
 from flask import Blueprint, redirect, request, session, url_for
@@ -34,4 +35,4 @@ def require_login():
     return None
 
 
-from . import auth, reagents  # noqa: E402,F401
+from . import auth, reagent_types, reagents  # noqa: E402,F401

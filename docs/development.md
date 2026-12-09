@@ -17,7 +17,7 @@ README.md
 python3 -m pytest -q
 ```
 
-The suite has 292 tests at the time of writing. The test files are:
+The suite has 298 tests at the time of writing. The test files are:
 
 | File | Covers |
 |---|---|
@@ -28,7 +28,7 @@ The suite has 292 tests at the time of writing. The test files are:
 | `test_locations_api.py` | Containers, wells, preps. |
 | `test_sequences_api.py` | Stored sequences and features: CRUD, normalization, IUPAC validation, cascades, coordinates, feature taxonomy, computed DNA/RNA/protein properties, assembly previews, restriction analysis, and GenBank/FASTA exports. |
 | `test_oligos_api.py` | Oligo profiles, sequencing oligo selection, the primer map text, and the oligo map PDF. |
-| `test_web_ui.py` | Web shell, login guard, login and logout, reagent list filters, reagent detail, HTML 404, and output escaping. |
+| `test_web_ui.py` | Web shell, login guard, login and logout, reagent list filters, reagent detail, reagent and reagent type forms, HTML 404, and output escaping. |
 | `test_sequence_service.py` | Sequence calculations, reading frames and splice ORFs, restriction output, vector construction, export content; regression and Biopython cross-checks. |
 
 Most API tests run with CSRF disabled, through `TestingConfig`, so they test

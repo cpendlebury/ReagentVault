@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}Reagent types · ReagentVault{% endblock %}
+
+{% block content %}
+<h1>Reagent types</h1>
+
+<p><a role="button" href="{{ url_for('web.new_reagent_type') }}">New reagent type</a></p>
+
+{% if reagent_types %}
+<table>
+  <thead>
+    <tr>
+      <th scope="col">ID</th>
+      <th scope="col">Name</th>
+      <th scope="col">Status</th>
+      <th scope="col">Description</th>
+      <th scope="col">Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for reagent_type in reagent_types %}
+    <tr>
+      <td>{{ reagent_type.id }}</td>
+      <td>{{ reagent_type.name }}</td>
+      <td>{{ reagent_type.status }}</td>
+      <td>{{ reagent_type.description or "—" }}</td>
+      <td class="actions">
+        <a href="{{ url_for('web.edit_reagent_type', reagent_type_id=reagent_type.id) }}">Edit</a>
+        <form method="post" action="{{ url_for('web.delete_reagent_type', reagent_type_id=reagent_type.id) }}"
+              x-data @submit="if (!confirm('Delete this reagent type?')) $event.preventDefault()">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="secondary outline">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No reagent types yet.</p>
+{% endif %}
+{% endblock %}

@@ -142,6 +142,9 @@ def test_missing_pages(client):
     assert unknown_page.status_code == 404
     assert unknown_page.content_type.startswith("text/html")
 
+    assert client.get("/reagents/999/edit").status_code == 404
+    assert client.get("/reagent-types/999/edit").status_code == 404
+
 
 def test_api_404_stays_json(client):
     """The JSON API keeps its JSON error envelope."""
@@ -150,3 +153,123 @@ def test_api_404_stays_json(client):
     response = client.get("/api/does-not-exist")
     assert response.status_code == 404
     assert response.get_json() == {"error": "Resource not found."}
+
+
+# ---------------------------------------------------------------------
+# Write forms
+# ---------------------------------------------------------------------
+
+
+def test_form_pages_require_login(client):
+    """The write form pages are behind the login guard."""
+    for path in ("/reagents/new", "/reagent-types", "/reagent-types/new"):
+        assert client.get(path).status_code == 302
+
+
+def test_reagent_type_pages(client):
+    """A reagent type is created, edited, and deleted through the web forms."""
+    _login(client)
+
+    created = client.post("/reagent-types", data={"name": "Vector", "status": "ACTIVE", "description": "Backbones"})
+    assert created.status_code == 302
+    assert b"Vector" in client.get("/reagent-types").data
+
+    reagent_type = ReagentService().get_reagent_type_by_name("Vector")
+    edit = client.get(f"/reagent-types/{reagent_type.id}/edit")
+    assert edit.status_code == 200
+    assert b"Backbones" in edit.data
+
+    updated = client.post(
+        f"/reagent-types/{reagent_type.id}",
+        data={"name": "Vector", "status": "DEPRECATED", "description": "Updated"},
+    )
+    assert updated.status_code == 302
+    assert ReagentService().get_reagent_type(reagent_type.id).status == "DEPRECATED"
+
+    deleted = client.post(f"/reagent-types/{reagent_type.id}/delete")
+    assert deleted.status_code == 302
+    assert ReagentService().get_reagent_type(reagent_type.id) is None
+
+
+def test_reagent_type_delete_in_use_is_refused(client):
+    """Deleting a type that a reagent uses shows the service error and keeps it."""
+    reagent = _seed_reagent(type_name="Vector")
+    _login(client)
+
+    response = client.post(f"/reagent-types/{reagent.reagent_type_id}/delete", follow_redirects=True)
+    assert response.status_code == 200
+    assert b"referenced by reagent" in response.data
+    assert ReagentService().get_reagent_type(reagent.reagent_type_id) is not None
+
+
+def test_reagent_create_and_edit_forms(client):
+    """A reagent is created and edited through the web forms."""
+    _login(client)
+
+    created = client.post(
+        "/reagents",
+        data={
+            "name": "pLac2",
+            "reagent_type_id": "",
+            "status": "ACTIVE",
+            "description": "LacZ reporter",
+            "source": "Lab",
+            "restrictions": "",
+            "properties": '{"colour": "blue"}',
+        },
+    )
+    assert created.status_code == 302
+
+    reagent = ReagentService().list_reagents(query="pLac2")[0]
+    assert reagent.properties_json == {"colour": "blue"}
+    assert b"LacZ reporter" in client.get(f"/reagents/{reagent.id}").data
+    assert client.get(f"/reagents/{reagent.id}/edit").status_code == 200
+
+    updated = client.post(
+        f"/reagents/{reagent.id}",
+        data={
+            "name": "pLac2b",
+            "reagent_type_id": "",
+            "status": "DEPRECATED",
+            "description": "",
+            "source": "",
+            "restrictions": "",
+            "properties": "",
+        },
+    )
+    assert updated.status_code == 302
+    refreshed = ReagentService().get_reagent(reagent.id)
+    assert refreshed.name == "pLac2b"
+    assert refreshed.status == "DEPRECATED"
+    assert refreshed.properties_json is None
+
+
+def test_reagent_form_validation(client):
+    """Invalid form input re-renders the form and stores nothing."""
+    _login(client)
+
+    blank = client.post("/reagents", data={"name": "  "})
+    assert blank.status_code == 200
+    assert b"must not be blank" in blank.data
+
+    bad_json = client.post("/reagents", data={"name": "x", "properties": "{not json"})
+    assert bad_json.status_code == 200
+    assert b"valid JSON" in bad_json.data
+
+    not_object = client.post("/reagents", data={"name": "x", "properties": "[1, 2]"})
+    assert b"JSON object" in not_object.data
+
+    bad_type = client.post("/reagents", data={"name": "x", "reagent_type_id": "abc"})
+    assert b"chosen from the list" in bad_type.data
+
+    assert ReagentService().list_reagents() == []
+
+
+def test_reagent_delete_from_ui(client):
+    """The detail page delete form removes the reagent."""
+    reagent = _seed_reagent()
+    _login(client)
+
+    response = client.post(f"/reagents/{reagent.id}/delete")
+    assert response.status_code == 302
+    assert ReagentService().get_reagent(reagent.id) is None
