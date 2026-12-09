@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block title %}{{ reagent.name }} · ReagentVault{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('web.list_reagents') }}">← Reagents</a></p>
+<h1>{{ reagent.name }}</h1>
+
+<table class="properties">
+  <tbody>
+    <tr><th scope="row">ID</th><td>{{ reagent.id }}</td></tr>
+    <tr><th scope="row">Type</th><td>{{ reagent.reagent_type.name if reagent.reagent_type else "—" }}</td></tr>
+    <tr><th scope="row">Status</th><td>{{ reagent.status }}</td></tr>
+    <tr><th scope="row">Source</th><td>{{ reagent.source or "—" }}</td></tr>
+    <tr><th scope="row">Restrictions</th><td>{{ reagent.restrictions or "—" }}</td></tr>
+    <tr><th scope="row">Description</th><td>{{ reagent.description or "—" }}</td></tr>
+    <tr><th scope="row">Created</th><td>{{ reagent.created_at.isoformat() if reagent.created_at else "—" }}</td></tr>
+    <tr><th scope="row">Updated</th><td>{{ reagent.updated_at.isoformat() if reagent.updated_at else "—" }}</td></tr>
+  </tbody>
+</table>
+
+{% if reagent.properties_json %}
+<h2>Properties</h2>
+<pre>{{ reagent.properties_json | tojson(indent=2) }}</pre>
+{% endif %}
+
+<h2>Sequences</h2>
+{% if sequences %}
+<table>
+  <thead>
+    <tr><th scope="col">ID</th><th scope="col">Type</th><th scope="col">Role</th><th scope="col">Length</th><th scope="col">Frame</th><th scope="col">Start</th><th scope="col">End</th></tr>
+  </thead>
+  <tbody>
+    {% for sequence in sequences %}
+    <tr>
+      <td>{{ sequence.id }}</td>
+      <td>{{ sequence.sequence_type }}</td>
+      <td>{{ sequence.role }}</td>
+      <td>{{ sequence.sequence | length }}</td>
+      <td>{{ sequence.frame if sequence.frame is not none else "—" }}</td>
+      <td>{{ sequence.start if sequence.start is not none else "—" }}</td>
+      <td>{{ sequence.end if sequence.end is not none else "—" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No sequences stored.</p>
+{% endif %}
+
+<h2>Chemicals</h2>
+{% if chemicals %}
+<table>
+  <thead>
+    <tr><th scope="col">Name</th><th scope="col">CAS number</th><th scope="col">Hazard class</th><th scope="col">MSDS</th></tr>
+  </thead>
+  <tbody>
+    {% for chemical in chemicals %}
+    <tr>
+      <td>{{ chemical.name }}</td>
+      <td>{{ chemical.cas_number or "—" }}</td>
+      <td>{{ chemical.hazard_class or "—" }}</td>
+      <td>{% if chemical.msds_url %}<a href="{{ chemical.msds_url }}">MSDS</a>{% else %}—{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No chemical records.</p>
+{% endif %}
+
+<h2>Preps</h2>
+{% if preps %}
+<table>
+  <thead>
+    <tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Well</th><th scope="col">Status</th></tr>
+  </thead>
+  <tbody>
+    {% for prep in preps %}
+    <tr>
+      <td>{{ prep.id }}</td>
+      <td>{{ prep.name }}</td>
+      <td>{{ prep.well_id if prep.well_id is not none else "—" }}</td>
+      <td>{{ prep.status }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No preps.</p>
+{% endif %}
+
+{% if oligo %}
+<h2>Oligo profile</h2>
+<table class="properties">
+  <tbody>
+    <tr><th scope="row">Profile ID</th><td>{{ oligo.id }}</td></tr>
+    <tr><th scope="row">Display code</th><td>{{ oligo.code or "O" ~ oligo.reagent_id }}</td></tr>
+    <tr><th scope="row">Protocol</th><td>{{ oligo.protocol or "—" }}</td></tr>
+    <tr><th scope="row">Oligo type</th><td>{{ oligo.oligo_type or "—" }}</td></tr>
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

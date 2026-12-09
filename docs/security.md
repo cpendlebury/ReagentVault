@@ -28,8 +28,10 @@ Resolved:
 | Credential check | `UserService.authenticate`. Failure returns a generic message, so the response does not reveal whether the email exists. | `test_auth.py` |
 | Session authentication | Flask session cookie holding `user_id`. Set on login, cleared on logout. | `test_auth.py` |
 | API authentication guard | `before_request` hook requires a session for every `/api` path except `/api/health`, `/api/auth/csrf`, and `/api/auth/*`. | `test_auth.py` |
-| CSRF protection | Flask-WTF `CSRFProtect` enabled in `create_app` for POST, PUT, and DELETE. The token is bound to the session and sent in `X-CSRFToken`. Login returns a fresh token; logout invalidates the current one. | `test_csrf_and_cli.py` (CSRF enabled); the rest of the suite runs with CSRF disabled |
-| CSRF failure response | JSON 400 `{"error": "CSRF token missing or invalid."}`. | `test_csrf_and_cli.py` |
+| CSRF protection | Flask-WTF `CSRFProtect` enabled in `create_app` for POST, PUT, and DELETE. The token is bound to the session and sent in `X-CSRFToken` by API clients or in a hidden form field by the HTML pages. Login returns a fresh token; logout invalidates the current one. | `test_csrf_and_cli.py` (CSRF enabled); the rest of the suite runs with CSRF disabled |
+| CSRF failure response | JSON 400 `{"error": "CSRF token missing or invalid."}` on `/api` paths; the rendered 400 page for HTML forms. | `test_csrf_and_cli.py` |
+| Page authentication | `web.before_request` redirects page requests without a session to `/login`; the login form itself is exempt. | `test_web_ui.py` |
+| HTML output escaping | Jinja autoescaping is enabled for the `.html` templates, so record text is escaped in every page. | `test_web_ui.py` |
 | SQL injection | No raw SQL. Queries use the SQLAlchemy ORM with bound parameters. | By construction. |
 | Password hash exposure | `User.to_dict` omits `password_hash`. | `test_auth.py` |
 | Uniform 401 responses | Unauthenticated API requests return JSON 401. | `test_auth.py` |
@@ -62,7 +64,8 @@ plan, section 2 and section 12.
 - Unhandled exceptions currently return an HTML page from Flask's default
   handler. This can include a traceback in debug mode. Debug mode must stay
   off in deployment. See defect A3 in `docs/api.md`.
-- CSRF failures return JSON, consistent with the rest of the API.
+- CSRF failures return JSON on API paths and the rendered 400 page for HTML
+  forms.
 
 ## Legacy OpenFreezer findings
 
@@ -72,7 +75,7 @@ ReagentVault does not reproduce them, for the reasons given:
 | Legacy problem | ReagentVault status |
 |---|---|
 | SQL injection through Python 2 backtick interpolation | Not reproduced: the data layer uses the ORM with bound parameters and no raw SQL. |
-| Cross-site scripting through unescaped HTML output | Not reproduced: the service returns JSON only; there are no HTML templates. This must be rechecked when a frontend is added. |
+| Cross-site scripting through unescaped HTML output | Not reproduced: Jinja autoescaping covers the HTML templates and the API returns JSON. New pages must keep using templates rather than assembling HTML in Python. |
 | Open redirect and header injection in `utils.redirect` | Not reproduced: there is no redirect endpoint. |
 | MD5 password hashing in SQL | Replaced by salted Werkzeug hashing. Existing legacy hashes cannot be migrated without the plaintext. |
 | Cookie sessions with predictable identifiers | Replaced by signed Flask sessions. |

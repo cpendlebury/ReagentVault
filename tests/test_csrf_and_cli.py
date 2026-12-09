@@ -121,6 +121,37 @@ def test_health_and_token_endpoint_need_no_session(client):
     assert client.get("/api/auth/csrf").status_code == 200
 
 
+def test_web_login_without_token_is_rejected_with_html(client):
+    """A web form post without a CSRF token gets the rendered 400 page."""
+    response = client.post(
+        "/login",
+        data={"email": "csrf@example.com", "password": "test-password-123"},
+    )
+    assert response.status_code == 400
+    assert response.content_type.startswith("text/html")
+    assert b"Bad request" in response.data
+
+
+def test_web_login_with_form_token_succeeds(client):
+    """The hidden token of the login form authorizes the form post."""
+    import re
+
+    form = client.get("/login")
+    match = re.search(r'name="csrf_token" value="([^"]+)"', form.get_data(as_text=True))
+    assert match is not None
+
+    response = client.post(
+        "/login",
+        data={
+            "email": "csrf@example.com",
+            "password": "test-password-123",
+            "csrf_token": match.group(1),
+        },
+    )
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/reagents")
+
+
 def test_create_user_command_creates_a_usable_account(app):
     """The create-user command creates an account that can log in."""
     runner = app.test_cli_runner()

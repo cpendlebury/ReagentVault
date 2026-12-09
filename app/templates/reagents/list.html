@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}Reagents · ReagentVault{% endblock %}
+
+{% block content %}
+<h1>Reagents</h1>
+
+<form method="get" action="{{ url_for('web.list_reagents') }}" class="filters">
+  <input type="search" name="q" value="{{ query }}" placeholder="Search by name">
+  <select name="reagent_type_id">
+    <option value="">All types</option>
+    {% for reagent_type in reagent_types %}
+    <option value="{{ reagent_type.id }}" {% if selected_type == reagent_type.id %}selected{% endif %}>
+      {{ reagent_type.name }}
+    </option>
+    {% endfor %}
+  </select>
+  <button type="submit">Filter</button>
+</form>
+
+{% if reagents %}
+<table>
+  <thead>
+    <tr>
+      <th scope="col">ID</th>
+      <th scope="col">Name</th>
+      <th scope="col">Type</th>
+      <th scope="col">Status</th>
+      <th scope="col">Source</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for reagent in reagents %}
+    <tr>
+      <td>{{ reagent.id }}</td>
+      <td><a href="{{ url_for('web.reagent_detail', reagent_id=reagent.id) }}">{{ reagent.name }}</a></td>
+      <td>{{ reagent.reagent_type.name if reagent.reagent_type else "—" }}</td>
+      <td>{{ reagent.status }}</td>
+      <td>{{ reagent.source or "—" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No reagents match the filter.</p>
+{% endif %}
+{% endblock %}

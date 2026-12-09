@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+
+{% block title %}Not found · ReagentVault{% endblock %}
+
+{% block content %}
+<h1>Page not found</h1>
+<p>The page or record you asked for does not exist.</p>
+<p><a href="{{ url_for('web.list_reagents') }}">Back to reagents</a></p>
+{% endblock %}

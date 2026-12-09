@@ -14,7 +14,7 @@
 # layer is configured, and no user registration endpoint exists yet.
 
 import click
-from flask import Flask, jsonify, request, session
+from flask import Flask, jsonify, render_template, request, session
 from flask_wtf import CSRFProtect
 from flask_wtf.csrf import CSRFError
 
@@ -22,6 +22,7 @@ from .api import api
 from .config import Configuration
 from .db import db
 from .services import UserService
+from .web import web
 
 
 def create_app(config_object: str = "app.config.Configuration") -> Flask:
@@ -38,6 +39,7 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
 
     db.init_app(app)
     app.register_blueprint(api)
+    app.register_blueprint(web)
 
     from flask_wtf import CSRFProtect
 
@@ -67,19 +69,34 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
 
     @app.errorhandler(404)
     def handle_not_found(error):
-        """Map absent routes to a JSON error response."""
-        return jsonify(error="Resource not found."), 404
+        """Map absent routes to a JSON or HTML error response.
+
+        The JSON API keeps its JSON envelope; page requests get the rendered
+        404 page, so a mistyped record link looks like the rest of the UI.
+
+        :return: JSON body for /api paths, the 404 template otherwise.
+        """
+        if request.path.startswith("/api/"):
+            return jsonify(error="Resource not found."), 404
+        return render_template("errors/404.html"), 404
 
     @app.errorhandler(CSRFError)
     def handle_csrf_error(error):
-        """Map a missing or invalid CSRF token to a JSON 400 response.
+        """Map a missing or invalid CSRF token to a 400 response.
 
-        The client must obtain a token from GET /api/auth/csrf and send it in
-        the X-CSRFToken header.
+        API clients must obtain a token from GET /api/auth/csrf and send it in
+        the X-CSRFToken header. HTML forms carry the token in a hidden field;
+        when it is missing or stale they get a rendered page instead of JSON.
 
-        :return: JSON body ``{"error": "..."}`` with HTTP 400.
+        :return: JSON body ``{"error": "..."}`` for /api paths, the 400 page
+            otherwise, with HTTP 400.
         """
-        return jsonify(error="CSRF token missing or invalid."), 400
+        if request.path.startswith("/api/"):
+            return jsonify(error="CSRF token missing or invalid."), 400
+        return render_template(
+            "errors/400.html",
+            reason="The form expired or was missing a security token. Go back, reload the page, and try again.",
+        ), 400
 
     @app.cli.command("init-db")
     def init_db():

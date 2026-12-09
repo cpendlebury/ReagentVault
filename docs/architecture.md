@@ -10,9 +10,10 @@ planned end state.
 ```
 HTTP request
     |
-app/__init__.py      application factory: config, DB, CSRF, auth guard, error handlers
+app/__init__.py      application factory: config, DB, CSRF, auth guards, error handlers
     |
-app/api/*.py         blueprint routes: parse JSON, call services, build responses
+app/api/*.py         JSON API routes: parse JSON, call services, build responses
+app/web/*.py         HTML routes: read forms, call services, render Jinja templates
     |
 app/services/*.py    domain rules: validation, orchestration, sequence calculations
     |
@@ -33,9 +34,12 @@ computation with no database access.
 | `app/config.py` | `Configuration` (production base) and `TestingConfig` (in-memory SQLite, CSRF disabled). |
 | `app/db.py` | The shared `SQLAlchemy()` instance. Models import `db` from here. |
 | `app/api/` | Blueprint `api` at `/api`, with one module per resource group. |
+| `app/web/` | Blueprint `web` at `/`, with the login guard and the HTML pages. |
+| `app/templates/` | Jinja templates: the base layout, login, reagent pages, and error pages. |
+| `app/static/` | Vendored Pico.css, HTMX, and Alpine.js under `vendor/`, plus the application stylesheet. |
 | `app/models/` | ORM models: `ReagentType`, `Reagent`, `Chemical`, `Container`, `Well`, `Prep`, `Sequence`, `SequenceFeatureRecord`, `Oligo`, `User`. |
 | `app/services/` | `ReagentService`, `LocationService`, `UserService`, `SequenceService`, `SequenceStoreService`, `OligoService`, and the `ProteinSequence` value object. |
-| `tests/` | pytest suite: `test_health.py`, `test_auth.py`, `test_csrf_and_cli.py`, `test_reagents_api.py`, `test_locations_api.py`, `test_sequences_api.py`, `test_oligos_api.py`, `test_sequence_service.py`. |
+| `tests/` | pytest suite: `test_health.py`, `test_auth.py`, `test_csrf_and_cli.py`, `test_reagents_api.py`, `test_locations_api.py`, `test_sequences_api.py`, `test_oligos_api.py`, `test_web_ui.py`, `test_sequence_service.py`. |
 
 ## Application factory
 
@@ -43,11 +47,13 @@ computation with no database access.
 
 1. loads the configuration class;
 2. binds the SQLAlchemy handle;
-3. registers the `api` blueprint;
+3. registers the `api` and `web` blueprints;
 4. enables Flask-WTF `CSRFProtect`;
 5. installs a `before_request` hook that requires a session user for every
-   `/api/` path except `/api/health` and `/api/auth/*`;
-6. registers JSON handlers for 401 and 404;
+   `/api/` path except `/api/health` and `/api/auth/*`; the `web` blueprint has
+   its own guard that redirects page requests to `/login`;
+6. registers JSON handlers for 401 and 404, an HTML 404 page for non-API paths,
+   and a CSRF handler that answers JSON for the API and a page for forms;
 7. registers the `init-db` CLI command.
 
 ## Blueprint registration
@@ -56,14 +62,16 @@ computation with no database access.
 its side effect of registering routes. A new route module must be added to
 the import line there, or its routes will not be registered. This was the
 cause of an early bug: importing the package without the route module
-produced an app with no routes.
+produced an app with no routes. `app/web/__init__.py` follows the same pattern
+for the HTML pages, and adds a `before_request` guard that redirects
+unauthenticated page requests to `/login`.
 
 ## Services
 
 Each service is a plain Python class that uses the shared `db.session`.
 Services raise `ValueError` for invalid input and return `None` or `False`
-for absent records. The API layer maps these to HTTP status codes. Services
-do not build HTTP responses.
+for absent records. The API and web layers map these to HTTP status codes.
+Services do not build HTTP responses.
 
 | Service | Responsibilities |
 |---|---|
@@ -82,7 +90,7 @@ are declared on both sides with `back_populates`.
 | Model | Table | Key relationships |
 |---|---|---|
 | `ReagentType` | `reagent_type` | has many `Reagent` |
-| `Reagent` | `reagent` | optional `ReagentType`; has many `Chemical` (deleted with the reagent) and `Prep` |
+| `Reagent` | `reagent` | optional `ReagentType`; has many `Chemical`, `Sequence`, and `Prep` (deleted with the reagent), and one `Oligo` profile |
 | `Chemical` | `chemical` | belongs to `Reagent` |
 | `Container` | `container` | has many `Well` (deleted with the container) |
 | `Well` | `well` | belongs to `Container`; has many `Prep` |
@@ -102,9 +110,10 @@ type-specific schema yet; see `docs/science.md` for the planned typed reagents.
 
 | Concern | Where |
 |---|---|
-| Authentication | `before_request` hook, session cookie set by `/api/auth/login` |
+| Authentication | `before_request` hook for the API and `web` guard for pages; session cookie set by `/api/auth/login` or `POST /login` |
 | Password storage | `UserService` with Werkzeug `generate_password_hash` |
-| CSRF | Flask-WTF `CSRFProtect` in `create_app`; disabled in `TestingConfig` |
+| CSRF | Flask-WTF `CSRFProtect` in `create_app`; forms carry the token in a hidden field; disabled in `TestingConfig` |
+| HTML escaping | Jinja autoescaping of the `.html` templates |
 | SQL injection | No raw SQL. All queries go through the SQLAlchemy ORM. |
 
 See `docs/security.md` for the status of each item, including a defect that
