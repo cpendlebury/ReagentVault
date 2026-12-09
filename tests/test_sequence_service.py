@@ -1601,3 +1601,70 @@ def test_calculate_mw_dna_points_a_uracil_to_the_rna_routine():
     """A U in a DNA sequence is refused, and the message names the RNA routine."""
     with pytest.raises(ValueError, match="calculate_mw_rna"):
         SequenceService.calculate_mw("ACGU")
+
+
+# ---------------------------------------------------------------------
+# RNA composition and mRNA ORF checks (added, not legacy)
+# ---------------------------------------------------------------------
+
+
+def test_rna_gc_and_uridine_content_count_their_bases():
+    """GC and uridine content are percentages of the RNA bases, with U not counted as C."""
+    assert SequenceService.calculate_gc_rna("GGCCAUUU") == 50.0
+    assert SequenceService.calculate_uridine_content_rna("GGCCAUUU") == 37.5
+    assert SequenceService.calculate_gc_rna("") == 0
+    assert SequenceService.calculate_uridine_content_rna("") == 0
+
+
+def test_rna_reverse_complement_pairs_a_with_u():
+    """The reverse complement of AUGC is GCAU: complement each base, then reverse."""
+    assert SequenceService.reverse_complement_rna("AUGC") == "GCAU"
+    assert SequenceService.reverse_complement_rna("aaaguu") == "AACUUU"
+
+
+def test_rna_helpers_refuse_dna_characters():
+    """A T in an RNA sequence is refused by every RNA helper."""
+    with pytest.raises(ValueError):
+        SequenceService.calculate_gc_rna("ACGT")
+    with pytest.raises(ValueError):
+        SequenceService.reverse_complement_rna("ACGT")
+
+
+def test_check_mrna_orf_accepts_a_complete_orf_inside_a_transcript():
+    """A transcript with a 5' UTR, an ATG-to-stop ORF, and a 3' UTR passes the ORF checks."""
+    utr5 = "GGGAAA"
+    orf = "AUG" + "GCU" * 4 + "UAA"
+    utr3 = "CCCGGG"
+    transcript = utr5 + orf + utr3
+    result = SequenceService.check_mrna_orf(transcript, len(utr5) + 1, len(utr5) + len(orf))
+    assert result == {
+        "length": 18,
+        "in_frame": True,
+        "starts_with_aug": True,
+        "ends_with_stop": True,
+        "internal_stops": 0,
+        "valid": True,
+    }
+
+
+def test_check_mrna_orf_reports_internal_stops_and_a_missing_stop():
+    """An internal stop codon and a missing stop are reported as failed checks."""
+    internal = SequenceService.check_mrna_orf("AUGUAAGCUUAA", 1, 12)
+    assert internal["internal_stops"] == 1
+    assert internal["valid"] is False
+    no_stop = SequenceService.check_mrna_orf("AUGGCUGCU", 1, 9)
+    assert no_stop["ends_with_stop"] is False
+    assert no_stop["valid"] is False
+
+
+def test_check_mrna_orf_flags_a_length_that_is_not_a_multiple_of_three():
+    """An ORF that is not a whole number of codons is flagged as out of frame."""
+    result = SequenceService.check_mrna_orf("AUGGCUUAAA", 1, 10)
+    assert result["in_frame"] is False
+    assert result["valid"] is False
+
+
+def test_check_mrna_orf_refuses_bad_coordinates():
+    """Coordinates outside the sequence are refused."""
+    with pytest.raises(ValueError):
+        SequenceService.check_mrna_orf("AUGUAA", 1, 9)

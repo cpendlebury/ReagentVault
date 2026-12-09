@@ -52,6 +52,12 @@
 #   - Gateway clones accept no linkers, as in the legacy routines.
 #   - RNA molecular weight is Biopython's linear RNA weight, a 5' phosphate and
 #     3' hydroxyl end group. The legacy constant of 159.0 is not reproduced.
+#   - RNA GC content, uridine content, and reverse complement are added, not
+#     legacy. They use the DNA definitions, with the RNA alphabet, and the
+#     reverse complement pairs A with U.
+#   - An mRNA ORF check reads the codons in the frame of the ORF start and
+#     reports whether the ORF is in frame, starts with AUG, ends with a stop, and
+#     has no internal stop. It is added, not legacy.
 #   - Splice ORFs map coordinates back onto the original vector by reinserting
 #     the removed donor-to-acceptor interval. Reverse ORFs follow the reverse
 #     frame rule: length minus end plus one on the reverse complement.
@@ -730,6 +736,99 @@ class SequenceService:
 
         base_weight = sum(seq.count(base) * mass for base, mass in _MW_BASE_MASSES.items())
         return round(base_weight - _MW_FRAGMENT_CORRECTION, 2)
+
+    # ------------------------------------------------------------------
+    # RNA composition and checks
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def calculate_gc_rna(sequence: str) -> float:
+        """Calculate the GC content of an RNA sequence as a percentage.
+
+        The definition is the DNA one: the share of G and C bases. It is added
+        for RNA, not taken from the legacy code, which has no RNA GC routine.
+
+        :param sequence: RNA sequence containing only A, C, G, and U (whitespace is
+            ignored).
+        :return: GC percentage rounded to two decimals, or 0 when empty.
+        :failure: raises ValueError for any character outside A, C, G, and U.
+        """
+        seq = SequenceService._unambiguous_rna(sequence)
+        if len(seq) == 0:
+            return 0
+        return round(100 * (seq.count("G") + seq.count("C")) / len(seq), 2)
+
+    @staticmethod
+    def calculate_uridine_content_rna(sequence: str) -> float:
+        """Calculate the uridine content of an RNA sequence as a percentage.
+
+        Uridine content is the share of U bases. Vaccine designs report it because
+        uridine-rich transcripts are recognised by innate immune sensors.
+
+        :param sequence: RNA sequence containing only A, C, G, and U (whitespace is
+            ignored).
+        :return: uridine percentage rounded to two decimals, or 0 when empty.
+        :failure: raises ValueError for any character outside A, C, G, and U.
+        """
+        seq = SequenceService._unambiguous_rna(sequence)
+        if len(seq) == 0:
+            return 0
+        return round(100 * seq.count("U") / len(seq), 2)
+
+    @staticmethod
+    def reverse_complement_rna(sequence: str) -> str:
+        """Return the reverse complement of an RNA sequence, in upper case.
+
+        A pairs with U and G with C. The DNA reverse complement returns lower case
+        because the legacy code did; RNA has no legacy routine, so it returns upper
+        case to match the RNA alphabet.
+
+        :param sequence: RNA sequence containing only A, C, G, and U (whitespace is
+            ignored).
+        :return: the reverse complement, upper case.
+        :failure: raises ValueError for any character outside A, C, G, and U.
+        """
+        seq = SequenceService._unambiguous_rna(sequence)
+        pairs = {"A": "U", "U": "A", "G": "C", "C": "G"}
+        return "".join(pairs[base] for base in reversed(seq))
+
+    @staticmethod
+    def check_mrna_orf(sequence: str, orf_start: int, orf_end: int) -> dict:
+        """Check the open reading frame of an mRNA design.
+
+        The checks are the ones a design review makes: the ORF has a length that
+        is a multiple of three, starts with AUG, ends with a stop codon, and has
+        no stop codon inside it. The ORF is read as the codons from its start, in
+        the frame of its first base. The ORF is given by one based inclusive
+        coordinates, so the whole transcript can be passed with the ORF inside it.
+
+        :param sequence: RNA sequence containing only A, C, G, and U.
+        :param orf_start: one based inclusive first base of the ORF.
+        :param orf_end: one based inclusive last base of the ORF.
+        :return: dict with "length" (in bases), "in_frame", "starts_with_aug",
+            "ends_with_stop", "internal_stops", and "valid", which is true when all
+            the checks pass.
+        :failure: raises ValueError for an invalid sequence or coordinates that do
+            not satisfy 1 <= start <= end <= length.
+        """
+        seq = SequenceService._unambiguous_rna(sequence)
+        if not (1 <= orf_start <= orf_end <= len(seq)):
+            raise ValueError("ORF coordinates must satisfy 1 <= start <= end <= sequence length.")
+        orf = seq[orf_start - 1 : orf_end].replace("U", "T")
+        length = len(orf)
+        in_frame = length % 3 == 0
+        codons = [orf[index : index + 3] for index in range(0, length - length % 3, 3)]
+        internal_stops = sum(1 for codon in codons[:-1] if _TRIPLET_TABLE.get(codon) == "*")
+        starts_with_aug = orf[:3] == "ATG"
+        ends_with_stop = bool(codons) and _TRIPLET_TABLE.get(codons[-1]) == "*"
+        return {
+            "length": length,
+            "in_frame": in_frame,
+            "starts_with_aug": starts_with_aug,
+            "ends_with_stop": ends_with_stop,
+            "internal_stops": internal_stops,
+            "valid": in_frame and starts_with_aug and ends_with_stop and internal_stops == 0,
+        }
 
     # ------------------------------------------------------------------
     # RNA molecular weight

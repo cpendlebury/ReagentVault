@@ -24,6 +24,8 @@ conventions and limitations below were established by a validity review
 | Translation, longest ORF across frames | Ported | Single regression case |
 | Peptide mass | Ported; rejects non-amino-acid characters | Biopython, agreement within 0.0005 kDa |
 | RNA molecular weight | Ported; uses Biopython's linear RNA weight (5′-phosphate, 3′-OH) | Exact agreement with Biopython on the tested sequences |
+| RNA GC content, uridine content, reverse complement | Added (not in legacy); DNA definitions with the RNA alphabet | Hand-computed values |
+| mRNA ORF check | Added (not in legacy): frame, AUG start, stop, internal stops | Hand-built transcripts |
 | ORF scanning (`findVectorORFs`) | Ported | Regression tests; reverse-frame report, overlap labels, and splice ORFs ported. |
 | Restriction analysis | Ported; linear and circular maps; band and full analysis output ported | Biopython `Bio.Restriction`; regression and cross-check tests. |
 | Sequence features and annotations | Ported (model and feature types); storage and scoping pending | Unit tests. |
@@ -309,6 +311,13 @@ From the checklist in the formal plan, section 13:
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **RNA composition and mRNA ORF check (added, not legacy).**
+  `calculate_gc_rna`, `calculate_uridine_content_rna` and `reverse_complement_rna`
+  apply the DNA definitions to the RNA alphabet. The reverse complement pairs A
+  with U and returns upper case, since RNA has no legacy routine to match.
+  `check_mrna_orf` reports whether an ORF is in frame, starts with AUG, ends with
+  a stop, and has no internal stop. None of these is in the legacy code.
 
 - **RNA weight matches Biopython exactly.** `calculate_mw_rna` now calls
   Biopython's linear RNA weight, instead of its own residue masses and a water
