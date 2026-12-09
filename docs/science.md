@@ -311,6 +311,10 @@ From the checklist in the formal plan, section 13:
   diagonal. It is an unfinished prototype, kept here as a possible future layout.
 - Database wiring for the oligo, primer, GenBank, FASTA and assembly inputs.
 - Typed reagents with type-specific properties.
+- Future direction: RNA secondary structure and folding free energy with ViennaRNA.
+  Folding matters for mRNA stability and translation, and Biopython does not
+  provide it. It would be a new dependency and needs its own decision on
+  parameters and temperature, so it is recorded here and not implemented.
 
 ## Change log
 
