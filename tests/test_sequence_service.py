@@ -1566,3 +1566,40 @@ def test_draw_vector_map_legend_requires_cloning_site_and_linker_colours():
         SequenceService.draw_vector_map_legend(
             reportlab_canvas.Canvas(BytesIO()), ["Promoter"], {"Promoter": "red", "5' Cloning Site": "black", "3' Cloning Site": "black", "3' Linker": "black"},
         )
+
+
+# ---------------------------------------------------------------------
+# RNA molecular weight
+# ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("sequence", ["A", "AAAA", "ACGU", "GGGCCC"])
+def test_calculate_mw_rna_agrees_with_biopython_within_rounding(sequence):
+    """The RNA weight matches Biopython's linear RNA weight, to about 0.02 Da."""
+    assert SequenceService.calculate_mw_rna(sequence) == pytest.approx(
+        molecular_weight(sequence, "RNA", circular=False), abs=0.025,
+    )
+
+
+def test_calculate_mw_rna_uses_the_rna_residue_masses():
+    """A single G is the RNA guanosine residue plus water, not the DNA residue."""
+    assert SequenceService.calculate_mw_rna("G") == pytest.approx(345.21 + 18.02, abs=0.005)
+
+
+def test_calculate_mw_rna_accepts_lower_case_and_whitespace_and_returns_zero_when_empty():
+    """Case and whitespace do not change the weight, and an empty sequence gives zero."""
+    assert SequenceService.calculate_mw_rna("acg u") == SequenceService.calculate_mw_rna("ACGU")
+    assert SequenceService.calculate_mw_rna("") == 0
+
+
+@pytest.mark.parametrize("sequence", ["ACGT", "ACGN", "ACGX"])
+def test_calculate_mw_rna_refuses_dna_and_ambiguous_characters(sequence):
+    """A sequence with T, N, or another character is refused, so DNA is not weighed as RNA."""
+    with pytest.raises(ValueError, match="RNA"):
+        SequenceService.calculate_mw_rna(sequence)
+
+
+def test_calculate_mw_dna_points_a_uracil_to_the_rna_routine():
+    """A U in a DNA sequence is refused, and the message names the RNA routine."""
+    with pytest.raises(ValueError, match="calculate_mw_rna"):
+        SequenceService.calculate_mw("ACGU")

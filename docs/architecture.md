@@ -111,6 +111,7 @@ The reagent, location, and sequence logic is ported from OpenFreezer's Python
 | ReagentVault | OpenFreezer source |
 |---|---|
 | `SequenceService.calculate_gc`, `calculate_mw`, `calculate_tm`, `reverse_complement` | `sequence_handler.py` (`DNAHandler`) |
+| `SequenceService.calculate_mw_rna` | `sequence_handler.py` (`RNAHandler.calculateMW_RNA`) |
 | `SequenceService.translate`, `translate_all`, `calculate_peptide_mass` | `sequence_handler.py` (`ProteinHandler`) |
 | `SequenceService.find_restriction_sites`, `calculate_digest_bands`, `get_restriction_enzyme`, `find_restriction_map_report`, `find_restriction_analysis_text` | `cgi/restriction.py`, `cgi/restriction_map.py` |
 | `SequenceService.find_vector_ors`, `find_vector_frames`, `find_vector_frames_report`, `find_splice_orfs`, `find_splice_orf_report` | `cgi/sequence_handler.py` (`findVectorORFs`), `cgi/vector_frames.py` |

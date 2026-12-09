@@ -23,7 +23,7 @@ conventions and limitations below were established by a validity review
 | Translation, one frame | Ported; several modes | Frame-one output matches Biopython on random sequences |
 | Translation, longest ORF across frames | Ported | Single regression case |
 | Peptide mass | Ported; rejects non-amino-acid characters | Biopython, agreement within 0.0005 kDa |
-| RNA molecular weight | Not ported | — |
+| RNA molecular weight | Ported; corrected residue masses, 5′-phosphate and 3′-OH end groups | Biopython RNA weight within 0.025 Da; hand-computed single residue |
 | ORF scanning (`findVectorORFs`) | Ported | Regression tests; reverse-frame report, overlap labels, and splice ORFs ported. |
 | Restriction analysis | Ported; linear and circular maps; band and full analysis output ported | Biopython `Bio.Restriction`; regression and cross-check tests. |
 | Sequence features and annotations | Ported (model and feature types); storage and scoping pending | Unit tests. |
@@ -231,8 +231,9 @@ is still pending.
 ## Known limitations
 
 - Legacy Tm is not salt-corrected. Use `calculate_tm_nn` for primers.
-- Molecular weight is for linear single stranded DNA only. Double stranded,
-  circular, modified, and RNA molecules are not handled.
+- Molecular weight is for linear single stranded DNA (`calculate_mw`) and linear
+  single stranded RNA (`calculate_mw_rna`). Double stranded, circular, and
+  modified molecules are not handled.
 - Ambiguous codons translate to X; the residue they could encode is not
   inferred, and an ambiguous codon can hide a stop codon.
 - Nothing in the API exposes these calculations yet. They are callable only
@@ -294,7 +295,8 @@ From the checklist in the formal plan, section 13:
 - Parity testing against legacy output for a worked example. The legacy code
   is Python 2 and imports MySQLdb, so it cannot run in this environment.
 - Confirmation of the legacy Tm formula against the User Guide.
-- RNA molecular weight (`calculateMW_RNA`).
+- RNA end group convention: the legacy routine added 159.0 to the residue sum,
+  and that constant is not reproduced. Confirm the intended end groups.
 - The legacy fallback that searches for the hybrid 5' sequence in the parent.
 - Linkers in Gateway clones. The legacy routines accept none, but the callers compute
   them, so the intended placement needs a decision.
@@ -307,6 +309,18 @@ From the checklist in the formal plan, section 13:
 - Typed reagents with type-specific properties.
 
 ## Change log
+
+- **RNA molecular weight.** `calculate_mw_rna` ports `calculateMW_RNA`
+  with the RNA residue masses, which the legacy code's own comment gives. The
+  legacy code used the DNA masses for A, G and C, so its results were wrong for
+  most sequences. The port takes a 5′ phosphate and 3′ hydroxyl end group and
+  adds one water, as Biopython does, and it agrees with Biopython to within 0.025
+  Da. The legacy constant of 159.0 is not reproduced because no end group
+  convention could be identified that gives it; this is a decision to confirm.
+  The RNA alphabet is A, C, G and U only, so DNA and ambiguous characters are
+  refused. A U in a DNA sequence now points to the RNA routine. An empty
+  sequence gives 0, as the legacy routine did. RNA reverse complement, GC content
+  and melting temperature have no legacy routine and are not ported.
 
 - **`drawMap2` recorded as not ported.** The legacy `drawMap2` is a
   prototype. Its call is commented out and `drawMap()` is the only active

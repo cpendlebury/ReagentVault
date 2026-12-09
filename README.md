@@ -25,7 +25,7 @@ is sound.
 | CSRF protection | Done: token from `GET /api/auth/csrf`, sent in `X-CSRFToken` |
 | User creation | Done: `flask --app app create-user EMAIL` |
 | Login rate limiting, HTTPS, secure cookies | Not started |
-| DNA calculations (GC, MW, Tm, reverse complement) | Ported with documented conventions |
+| DNA and RNA calculations (GC, MW, Tm, reverse complement, RNA MW) | Ported with documented conventions; the RNA end group convention is to be confirmed |
 | Translation and peptide mass | Partly ported; parity not yet tested |
 | ORF scanning and frame report, splice ORFs, restriction analysis and map output, sequence features | Ported as pure functions in `SequenceService`; no API routes yet |
 | LoxP recombination assembly, non-recombinant and hybrid assembly (including degenerate sites, optional linkers), Gateway entry and expression clones, insert translation | Ported as pure functions |
@@ -59,7 +59,7 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 193 tests and all pass.
+The suite has 203 tests and all pass.
 
 ## Documentation
 
