@@ -30,7 +30,7 @@ is sound.
 | ORF scanning and frame report, splice ORFs, restriction analysis and map output, sequence features | Ported as pure functions in `SequenceService`; no API routes yet |
 | LoxP recombination assembly, non-recombinant and hybrid assembly (including degenerate sites, optional linkers), Gateway entry and expression clones, insert translation | Ported as pure functions |
 | Oligo map, sequencing primer mapping, GenBank and FASTA export content | Ported as pure functions; database wiring and the map drawing pending |
-| Vector map drawing | Circle, marker, arcs, labels, and legend ported; `drawMap2` pending |
+| Vector map drawing | Circle, marker, arcs, labels, and legend ported; `drawMap2` is an unused prototype and is not ported |
 | Docker and deployment | Not started |
 | Frontend | Not started |
 

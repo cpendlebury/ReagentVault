@@ -68,8 +68,9 @@
 # X rather than resolved to the residue it could encode. The legacy fallback
 # that searches for the hybrid 5' sequence in the parent is not ported. Linker
 # placement in Gateway clones is undecided. The vector map has its circle,
-# unit marker, feature arcs, feature labels, and the legend ported; the
-# drawMap2 routine is not. The legend box for fifteen or fewer feature names
+# unit marker, feature arcs, feature labels, and the legend ported. The
+# legacy drawMap2 is an unused prototype and is not ported; it could be
+# developed later as a second layout. The legend box for fifteen or fewer feature names
 # can extend above the top of the page, as the legacy layout does, and that
 # needs a decision. The map drawings have not been checked against legacy
 # output, and features across the origin of a circular vector are not drawn. RNA calculations are not ported. Storing sequence features against
