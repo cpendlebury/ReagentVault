@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}Assembly · Sequence {{ sequence.id }}{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('web.sequence_detail', sequence_id=sequence.id) }}">← Sequence {{ sequence.id }}</a></p>
+<h1>Vector assembly preview</h1>
+<p>{{ reagent.name }} is the parent vector. The insert is another reagent with a stored DNA sequence. The result is not saved.</p>
+
+<form method="post" action="{{ url_for('web.assembly_run', sequence_id=sequence.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <label>
+    Insert reagent
+    <select name="insert_id">
+      <option value="">Choose…</option>
+      {% for candidate in reagents %}
+      <option value="{{ candidate.id }}" {% if form['insert_id'] | string == candidate.id | string %}selected{% endif %}>
+        {{ candidate.id }} · {{ candidate.name }}
+      </option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label>
+    Strategy
+    <select name="strategy">
+      {% for candidate in ("recombination", "non-recombinant", "hybrid") %}
+      <option value="{{ candidate }}" {% if form['strategy'] == candidate %}selected{% endif %}>{{ candidate }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <div class="grid">
+    <label>
+      5' site override
+      <input name="five_prime_site" value="{{ form['five_prime_site'] or '' }}" placeholder="EcoRI or EcoRI,MfeI">
+    </label>
+    <label>
+      3' site override
+      <input name="three_prime_site" value="{{ form['three_prime_site'] or '' }}" placeholder="BamHI or BamHI,HindIII">
+    </label>
+  </div>
+
+  <div class="grid">
+    <label>
+      5' linker override
+      <input name="five_prime_linker" value="{{ form['five_prime_linker'] or '' }}">
+    </label>
+    <label>
+      3' linker override
+      <input name="three_prime_linker" value="{{ form['three_prime_linker'] or '' }}">
+    </label>
+  </div>
+
+  <label>
+    <input type="checkbox" name="reverse_insert" {% if form['reverse_insert'] %}checked{% endif %}>
+    Reverse complement the insert (non-recombinant)
+  </label>
+
+  <button type="submit">Assemble</button>
+</form>
+
+{% if error %}
+<p class="error" role="alert">{{ error }}</p>
+{% endif %}
+
+{% if result %}
+<h2>Result</h2>
+<p>{{ result.strategy }}: {{ result.length }} bp</p>
+<pre class="sequence-text">{{ result.sequence }}</pre>
+{% endif %}
+{% endblock %}

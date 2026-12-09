@@ -222,3 +222,83 @@ def test_sequence_pages_require_login_and_404(client):
     _login(client)
     assert client.get("/sequences/999").status_code == 404
     assert client.get("/reagents/999/sequences/new").status_code == 404
+
+
+# ---------------------------------------------------------------------
+# Restriction and assembly panels
+# ---------------------------------------------------------------------
+
+
+def test_restriction_page_runs(client):
+    """The restriction form shows sites, bands, the report, and the analysis."""
+    reagent = _seed_reagent()
+    sequence = _seed_sequence(reagent.id, text="AAAAGAATTCCCCCGGGGAATTCAAAA")
+    _login(client)
+
+    response = client.get(
+        f"/sequences/{sequence.id}/restriction?enzymes=EcoRI&topology=linear&max_cuts=&analysis=on"
+    )
+    assert response.status_code == 200
+    assert b"EcoRI" in response.data
+    assert b"Bands:" in response.data
+    assert b"Band report" in response.data
+    assert b"Full analysis" in response.data
+
+
+def test_restriction_page_shows_errors(client):
+    """An unknown enzyme is shown on the page, not raised as a 500."""
+    reagent = _seed_reagent()
+    sequence = _seed_sequence(reagent.id)
+    _login(client)
+
+    response = client.get(f"/sequences/{sequence.id}/restriction?enzymes=NotAnEnzyme&topology=linear")
+    assert response.status_code == 200
+    assert b'class="error"' in response.data
+    assert b"NotAnEnzyme" in response.data
+
+
+def test_restriction_page_needs_dna(client):
+    """A non-DNA sequence is sent back to its detail page."""
+    reagent = _seed_reagent()
+    sequence = _seed_sequence(reagent.id, text="AUGCAU", sequence_type="RNA")
+    _login(client)
+
+    response = client.get(f"/sequences/{sequence.id}/restriction")
+    assert response.status_code == 302
+
+
+def test_assembly_page_runs(client):
+    """The assembly form returns the assembled sequence for stored inputs."""
+    vector = _seed_reagent()
+    vector_sequence = _seed_sequence(vector.id, text="AAAAGAATTCCCCCGGGGAATTCAAAA")
+    store = SequenceStoreService()
+    store.create_feature(vector_sequence.id, "5' Cloning Site", "EcoRI")
+    store.create_feature(vector_sequence.id, "3' Cloning Site", "EcoRI")
+    insert = _seed_reagent(name="Insert")
+    _seed_sequence(insert.id, text="TTTTGAATTCTTTT")
+    _login(client)
+
+    response = client.post(
+        f"/sequences/{vector_sequence.id}/assembly",
+        data={"insert_id": str(insert.id), "strategy": "non-recombinant"},
+    )
+    assert response.status_code == 200
+    assert b"Result" in response.data
+    assert b"non-recombinant" in response.data
+
+
+def test_assembly_page_validation(client):
+    """A missing insert is shown on the form."""
+    vector = _seed_reagent()
+    vector_sequence = _seed_sequence(vector.id)
+    _login(client)
+
+    response = client.post(f"/sequences/{vector_sequence.id}/assembly", data={"strategy": "non-recombinant"})
+    assert response.status_code == 200
+    assert b"Insert is required." in response.data
+
+
+def test_restriction_and_assembly_pages_require_login(client):
+    """The analysis panels are behind the login guard."""
+    assert client.get("/sequences/1/restriction").status_code == 302
+    assert client.get("/sequences/1/assembly").status_code == 302

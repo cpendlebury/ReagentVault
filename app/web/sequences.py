@@ -15,7 +15,7 @@ their own list page.
 
 from flask import Response, abort, flash, redirect, render_template, request, url_for
 
-from ..services import SequenceStoreService
+from ..services import ReagentService, SequenceStoreService
 from ..services.sequence_service import (
     DNA_FEATURE_TYPES,
     PROTEIN_FEATURE_TYPES,
@@ -25,6 +25,7 @@ from . import web
 from .forms import parse_int
 
 sequence_store_service = SequenceStoreService()
+reagent_service = ReagentService()
 
 # Feature taxonomy per sequence type, used to fill the feature type selects.
 _FEATURE_TYPES = {
@@ -419,3 +420,171 @@ def export_fasta(sequence_id: int):
         mimetype="text/plain",
         headers={"Content-Disposition": f"attachment; filename=reagent-{record.reagent_id}-sequence-{sequence_id}.fasta"},
     )
+
+
+# ---------------------------------------------------------------------
+# Restriction analysis and assembly panels
+# ---------------------------------------------------------------------
+
+
+def _enzyme_list(raw: str):
+    """Split a free-text enzyme field into names.
+
+    :param raw: text with enzyme names separated by commas or whitespace.
+    :return: list of names, or None when the field is empty.
+    """
+    names = [part for part in raw.replace(",", " ").split() if part]
+    return names or None
+
+
+@web.get("/sequences/<int:sequence_id>/restriction")
+def restriction_analysis(sequence_id: int):
+    """Run the restriction analysis of a stored DNA sequence.
+
+    The form submits ``enzymes``, ``topology`` (linear or circular),
+    ``max_cuts``, and an optional ``analysis`` checkbox. Results are only
+    computed when query arguments are present, so the first visit is cheap.
+
+    :return: the form page with the sites, bands, band report, and optional
+        full analysis.
+    :failure: HTTP 404 when the sequence does not exist. A calculation error is
+        shown on the page; a non-DNA sequence is sent back to its detail page.
+    """
+    record = sequence_store_service.get_sequence(sequence_id)
+    if record is None:
+        abort(404)
+    if record.sequence_type != "DNA":
+        flash("Restriction analysis needs a DNA sequence.")
+        return redirect(url_for("web.sequence_detail", sequence_id=sequence_id))
+
+    result = None
+    report = None
+    analysis = None
+    error = None
+    enzymes_text = request.args.get("enzymes", "")
+    topology = request.args.get("topology", "linear")
+    max_cuts_text = request.args.get("max_cuts", "")
+    run_analysis = request.args.get("analysis") == "on"
+
+    if request.args:
+        try:
+            enzymes = _enzyme_list(enzymes_text)
+            linear = topology != "circular"
+            result = sequence_store_service.restriction_sites(sequence_id, enzymes=enzymes, linear=linear)
+            if enzymes:
+                report = sequence_store_service.restriction_map_report(sequence_id, enzymes)
+            if run_analysis:
+                analysis = sequence_store_service.restriction_analysis_text(
+                    sequence_id,
+                    max_cuts=parse_int(max_cuts_text, "Max cuts", 1),
+                )
+        except ValueError as exc:
+            # The exception name is cleared when the except block ends, so the
+            # message is kept in a variable the template call can still read.
+            error = str(exc)
+
+    return render_template(
+        "sequences/restriction.html",
+        sequence=record,
+        reagent=record.reagent,
+        result=result,
+        report=report,
+        analysis=analysis,
+        error=error,
+        enzymes=enzymes_text,
+        topology=topology,
+        max_cuts=max_cuts_text,
+        run_analysis=run_analysis,
+    ), 200
+
+
+def _site_override(raw):
+    """Parse an optional cloning site override.
+
+    :param raw: one enzyme name, or two names separated by a comma.
+    :return: the name, a tuple pair, or None when empty.
+    :failure: raises ValueError for more than two names.
+    """
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return None
+    parts = [part.strip() for part in cleaned.split(",") if part.strip()]
+    if len(parts) == 1:
+        return parts[0]
+    if len(parts) == 2:
+        return tuple(parts)
+    raise ValueError("A site override must be one enzyme name or two separated by a comma.")
+
+
+def _render_assembly(sequence, form=None, result=None, error=None):
+    """Render the assembly form and its result.
+
+    :param sequence: stored vector sequence.
+    :param form: field values to fill the inputs with.
+    :param result: assembly result dictionary, or None.
+    :param error: validation message to show, or None.
+    :return: the rendered template response with HTTP 200.
+    """
+    return render_template(
+        "sequences/assembly.html",
+        sequence=sequence,
+        reagent=sequence.reagent,
+        reagents=reagent_service.list_reagents(),
+        form=form or {"strategy": "non-recombinant"},
+        result=result,
+        error=error,
+    ), 200
+
+
+@web.get("/sequences/<int:sequence_id>/assembly")
+def assembly_form(sequence_id: int):
+    """Render the assembly panel of a stored vector.
+
+    :return: the empty form page.
+    :failure: HTTP 404 when the sequence does not exist.
+    """
+    record = sequence_store_service.get_sequence(sequence_id)
+    if record is None:
+        abort(404)
+    return _render_assembly(record)
+
+
+@web.post("/sequences/<int:sequence_id>/assembly")
+def assembly_run(sequence_id: int):
+    """Run a vector assembly from the stored inputs and show the result.
+
+    :return: the form page with the assembled sequence or the error.
+    :failure: HTTP 404 when the sequence does not exist.
+    """
+    record = sequence_store_service.get_sequence(sequence_id)
+    if record is None:
+        abort(404)
+
+    form = {
+        "insert_id": request.form.get("insert_id", ""),
+        "strategy": request.form.get("strategy", ""),
+        "five_prime_site": request.form.get("five_prime_site", ""),
+        "three_prime_site": request.form.get("three_prime_site", ""),
+        "five_prime_linker": request.form.get("five_prime_linker", ""),
+        "three_prime_linker": request.form.get("three_prime_linker", ""),
+        "reverse_insert": request.form.get("reverse_insert") == "on",
+    }
+
+    try:
+        insert_id = parse_int(form["insert_id"], "Insert")
+        if insert_id is None:
+            raise ValueError("Insert is required.")
+        result = sequence_store_service.assemble_vector(
+            vector_id=record.reagent_id,
+            insert_id=insert_id,
+            strategy=form["strategy"],
+            five_prime_site=_site_override(form["five_prime_site"]),
+            three_prime_site=_site_override(form["three_prime_site"]),
+            five_prime_linker=form["five_prime_linker"] or None,
+            three_prime_linker=form["three_prime_linker"] or None,
+            reverse_insert=form["reverse_insert"],
+        )
+    except ValueError as error:
+        return _render_assembly(record, form=form, error=str(error))
+
+    return _render_assembly(record, form=form, result=result)

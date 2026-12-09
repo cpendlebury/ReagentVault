@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block title %}Restriction analysis · Sequence {{ sequence.id }}{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('web.sequence_detail', sequence_id=sequence.id) }}">← Sequence {{ sequence.id }}</a></p>
+<h1>Restriction analysis</h1>
+
+<form method="get" action="{{ url_for('web.restriction_analysis', sequence_id=sequence.id) }}">
+  <label>
+    Enzymes (comma or space separated; empty for the full set)
+    <input name="enzymes" value="{{ enzymes }}" placeholder="EcoRI, BamHI">
+  </label>
+
+  <div class="grid">
+    <label>
+      Topology
+      <select name="topology">
+        <option value="linear" {% if topology != 'circular' %}selected{% endif %}>linear</option>
+        <option value="circular" {% if topology == 'circular' %}selected{% endif %}>circular</option>
+      </select>
+    </label>
+    <label>
+      Max cuts (analysis only)
+      <input type="number" name="max_cuts" min="1" value="{{ max_cuts }}">
+    </label>
+  </div>
+
+  <label>
+    <input type="checkbox" name="analysis" {% if run_analysis %}checked{% endif %}>
+    Run the full analysis text
+  </label>
+
+  <button type="submit">Analyse</button>
+</form>
+
+{% if error %}
+<p class="error" role="alert">{{ error }}</p>
+{% endif %}
+
+{% if result %}
+<h2>Sites and bands</h2>
+<p>{{ result.length }} bp, {{ "linear" if result.linear else "circular" }}</p>
+
+{% if result.sites %}
+<table>
+  <thead>
+    <tr><th scope="col">Enzyme</th><th scope="col">Cut positions</th></tr>
+  </thead>
+  <tbody>
+    {% for enzyme, cuts in result.sites.items() %}
+    <tr>
+      <td>{{ enzyme }}</td>
+      <td>{{ cuts | join(", ") if cuts else "—" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No enzyme cuts the sequence.</p>
+{% endif %}
+
+<p><strong>Bands:</strong> {{ result.bands | join(", ") }}</p>
+{% endif %}
+
+{% if report %}
+<h2>Band report</h2>
+<pre>{{ report }}</pre>
+{% endif %}
+
+{% if analysis %}
+<h2>Full analysis</h2>
+<pre>{{ analysis }}</pre>
+{% endif %}
+{% endblock %}

@@ -10,6 +10,8 @@
   <a role="button" href="{{ url_for('web.edit_sequence', sequence_id=sequence.id) }}">Edit</a>
   <a role="button" class="secondary outline" href="{{ url_for('web.export_genbank', sequence_id=sequence.id) }}">GenBank</a>
   <a role="button" class="secondary outline" href="{{ url_for('web.export_fasta', sequence_id=sequence.id) }}">FASTA</a>
+  <a role="button" class="secondary outline" href="{{ url_for('web.restriction_analysis', sequence_id=sequence.id) }}">Restriction</a>
+  <a role="button" class="secondary outline" href="{{ url_for('web.assembly_form', sequence_id=sequence.id) }}">Assembly</a>
   <form method="post" action="{{ url_for('web.delete_sequence', sequence_id=sequence.id) }}"
         x-data @submit="if (!confirm('Delete this sequence and its features?')) $event.preventDefault()">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
