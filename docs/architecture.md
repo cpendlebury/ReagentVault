@@ -33,9 +33,9 @@ computation with no database access.
 | `app/config.py` | `Configuration` (production base) and `TestingConfig` (in-memory SQLite, CSRF disabled). |
 | `app/db.py` | The shared `SQLAlchemy()` instance. Models import `db` from here. |
 | `app/api/` | Blueprint `api` at `/api`, with one module per resource group. |
-| `app/models/` | ORM models: `ReagentType`, `Reagent`, `Chemical`, `Container`, `Well`, `Prep`, `User`. |
-| `app/services/` | `ReagentService`, `LocationService`, `UserService`, `SequenceService`, and the `ProteinSequence` value object. |
-| `tests/` | pytest suite: `test_health.py`, `test_auth.py`, `test_reagents_api.py`, `test_locations_api.py`, `test_sequence_service.py`. |
+| `app/models/` | ORM models: `ReagentType`, `Reagent`, `Chemical`, `Container`, `Well`, `Prep`, `Sequence`, `User`. |
+| `app/services/` | `ReagentService`, `LocationService`, `UserService`, `SequenceService`, `SequenceStoreService`, and the `ProteinSequence` value object. |
+| `tests/` | pytest suite: `test_health.py`, `test_auth.py`, `test_csrf_and_cli.py`, `test_reagents_api.py`, `test_locations_api.py`, `test_sequences_api.py`, `test_sequence_service.py`. |
 
 ## Application factory
 
@@ -71,6 +71,7 @@ do not build HTTP responses.
 | `LocationService` | Containers, wells, preps. |
 | `UserService` | User creation, lookup, credential check. |
 | `SequenceService` | DNA and protein calculations, the sequence feature model, restriction analysis and map output, reading frames and splice ORFs, vector assembly (LoxP, non-recombinant, hybrid, Gateway), primer and oligo content, and GenBank and FASTA content. No database state. |
+| `SequenceStoreService` | Stored sequences: validation of type, IUPAC alphabet, role and coordinates; persistence; and dispatch of a stored sequence to `SequenceService` for its computed properties. |
 
 ## Models
 
@@ -85,10 +86,13 @@ are declared on both sides with `back_populates`.
 | `Container` | `container` | has many `Well` (deleted with the container) |
 | `Well` | `well` | belongs to `Container`; has many `Prep` |
 | `Prep` | `prep` | optional `Reagent` and `Well` |
+| `Sequence` | `sequence` | belongs to `Reagent` (deleted with it); unique per reagent, type, and role |
 | `User` | `user` | none |
 
 General reagent and container properties are stored in a JSON column named
-`properties_json`. The API exposes it as `properties`. There is no
+`properties_json`. Sequence text is not: it has its own table, because it is
+long, typed, and annotated. Derived sequence values are computed on demand by
+`SequenceService` rather than stored. The API exposes it as `properties`. There is no
 type-specific schema yet; see `docs/science.md` for the planned typed reagents.
 
 ## Security layers
@@ -121,6 +125,7 @@ The reagent, location, and sequence logic is ported from OpenFreezer's Python
 | `SequenceService.find_genbank_content`, `find_fasta_content` | `public/Reagent/Reagent_Output_Class.php` (the legacy backend files are absent) |
 | `LocationService` well labelling, container geometry | `well.py`, `container.py` |
 | `ReagentType`, `Reagent` | `reagent.py`, `reagent_handler.py` (generic parts only) |
+| `Sequence`, `SequenceStoreService` | `Sequences_tbl` and the sequence rows of `ReagentPropList_tbl` |
 | `Chemical` | chemical fields in `reagent_handler.py` |
 
 Parts of OpenFreezer that are not yet ported are listed in

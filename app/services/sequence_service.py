@@ -10,9 +10,10 @@
 # drawing kernel, and the GenBank and FASTA export content.
 #
 # Direction of control: the service exposes pure functions over sequence
-# strings and explicit inputs. No database state is consulted, and no HTTP
-# route calls it yet. The database layer that supplies sequences, cloning
-# sites, and linkers will call these functions.
+# strings and explicit inputs. No database state is consulted. The
+# database-backed SequenceStoreService calls it for stored sequences, and the
+# database layer that supplies cloning sites, linkers, and oligos will call it
+# as those are stored.
 #
 # Conventions (these are part of the contract, not incidental):
 #   - Molecular weight assumes a linear single stranded oligonucleotide with a
@@ -89,11 +90,11 @@
 # can extend above the top of the page, as the legacy layout does, and that
 # needs a decision. The map drawings have not been checked against legacy
 # output, and features across the origin of a circular vector are not drawn.
-# RNA reverse complement, GC content, and melting temperature are not ported,
-# since the legacy RNA code has no routine for them. Storing sequence features against
-# reagents, and scoping them to vector or insert types, is pending. The
-# database wiring behind the oligo, primer, export, and assembly inputs is
-# pending, and the service is not yet exposed through the API.
+# RNA melting temperature is not ported, since the legacy RNA code has no
+# routine for it. Storing sequence features against sequences, and scoping them
+# to vector or insert types, is pending. The database wiring behind the oligo,
+# primer, export, and assembly inputs is pending; stored sequences and their
+# properties are exposed through the sequence store API.
 
 import io
 import math

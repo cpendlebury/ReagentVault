@@ -28,6 +28,7 @@ is sound.
 | DNA and RNA calculations (GC, MW, Tm, reverse complement, RNA MW) | Ported with documented conventions; RNA molecular weight matches Biopython exactly. RNA GC, uridine content, reverse complement, an mRNA ORF check, modified residues with a poly(A) tail and a caller-supplied cap, and template linearisation sites are added, not legacy |
 | Translation and peptide mass | Partly ported; parity not yet tested |
 | ORF scanning and frame report, splice ORFs, restriction analysis and map output, sequence features | Ported as pure functions in `SequenceService`; no API routes yet |
+| Stored sequences and property API | Done: sequence CRUD per reagent and computed DNA/RNA/protein properties; feature, assembly, and export wiring pending |
 | LoxP recombination assembly, non-recombinant and hybrid assembly (including degenerate sites, optional linkers), Gateway entry and expression clones, insert translation | Ported as pure functions |
 | Oligo map, sequencing primer mapping, GenBank and FASTA export content | Ported as pure functions; database wiring and the map drawing pending |
 | Vector map drawing | Circle, marker, arcs, labels, and legend ported; `drawMap2` is an unused prototype and is not ported |
@@ -59,7 +60,7 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 223 tests and all pass.
+The suite has 242 tests and all pass.
 
 ## Documentation
 

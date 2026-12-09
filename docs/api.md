@@ -143,6 +143,49 @@ Fields: `id`, `reagent_id`, `name`, `cas_number`, `msds_url`, `hazard_class`, `n
 | GET | `/api/chemicals/{id}` | `200` | `404` if absent. |
 | DELETE | `/api/chemicals/{id}` | `204` | `404` if absent. |
 
+## Sequences
+
+A sequence is stored against one reagent. `sequence_type` is `DNA`, `RNA`, or
+`PROTEIN`. `role` distinguishes several sequences of the same type on one
+reagent and defaults to `sequence`; it uses the legacy property names, for
+example `cdna insert`, `protein translation`, `rna sequence`, and
+`protein sequence`. A reagent can hold one sequence per type and role.
+
+Sequence text is normalized on write: whitespace is removed and the text is
+upper-cased. The full IUPAC alphabet of the type is accepted, so DNA keeps T
+and RNA keeps U, and ambiguity codes are stored. The calculation endpoint may
+still refuse an ambiguity code.
+
+Fields: `id`, `reagent_id`, `sequence_type`, `role`, `sequence`, `length`,
+`frame`, `start`, `end`, `created_at`, `updated_at`.
+
+| Method | Path | Success | Notes |
+|---|---|---|---|
+| GET | `/api/reagents/{id}/sequences` | `200` | Ordered by id. `404` if the reagent is absent. |
+| POST | `/api/reagents/{id}/sequences` | `201` | Body: `sequence_type` (required), `sequence` (required), `role`, `frame` (1 to 3), `start`, `end`. `400` for invalid input or a duplicate type and role; `404` if the reagent is absent. |
+| GET | `/api/sequences/{id}` | `200` | `404` if absent. |
+| PUT | `/api/sequences/{id}` | `200` | Partial update of `sequence`, `sequence_type`, `role`, `frame`, `start`, `end`. A type change revalidates the text against the new alphabet. `400` on invalid input or a duplicate type and role; `404` if absent. |
+| DELETE | `/api/sequences/{id}` | `204` | `404` if absent. Deleting a reagent deletes its sequences. |
+| GET | `/api/sequences/{id}/properties` | `200` | Computed properties, described below. `400` when a calculation refuses the sequence; `404` if absent. |
+
+### Computed properties
+
+`GET /api/sequences/{id}/properties` recomputes the properties with the
+sequence service and returns them with the record identifiers:
+
+```json
+{"item": {"id": 1, "reagent_id": 1, "sequence_type": "DNA", "role": "sequence", "length": 16, "properties": {"gc": 62.5, "mw": 4882.21, "tm": 48.5, "tm_nn": 59.48, "reverse_complement": "gcatgcgcatgcgcat"}}}
+```
+
+- DNA: `gc`, `mw`, `tm`, `tm_nn` (only for sequences of at least 8 bases), and
+  `reverse_complement`.
+- RNA: `gc`, `uridine`, `mw`, and `reverse_complement`.
+- Protein: `peptide_mass`.
+
+A calculation that refuses the sequence, for example an ambiguous base in GC,
+mass, or Tm, returns `400` with the reason in `error`. The `X` residue reports
+a peptide mass of `0.0`; other unsupported residues return `400`.
+
 ## Containers
 
 Fields: `id`, `type`, `size`, `rows`, `cols`, `num_wells`, `name`,

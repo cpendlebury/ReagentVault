@@ -39,6 +39,7 @@ conventions and limitations below were established by a validity review
 | Hybrid cloning sites (with optional linkers, degenerate sites) | Ported; the legacy 5' fallback pending | Hand-derived sequences; junction from Biopython cut markers and the bases at the cut |
 | Gateway entry and expression clones | Ported (BP and LR reactions); no linker support, as in the legacy routines | Hand-derived sequences; chained entry to expression case |
 | Vector map drawing (`drawMap`) | Circle, unit marker, feature arcs, labels, and legend ported. `drawMap2` is not ported: it is an unused prototype in the legacy code | Geometry tests with hand-derived angles and a render test |
+| Stored sequences and property API | Added (not legacy): sequences are stored per reagent and their properties are computed on demand | API tests |
 
 No parity test has yet compared ReagentVault output with legacy OpenFreezer
 output for the same input. That is the next verification step, and it needs a
@@ -240,10 +241,13 @@ is still pending.
   modified molecules are not handled.
 - Ambiguous codons translate to X; the residue they could encode is not
   inferred, and an ambiguous codon can hide a stop codon.
-- Nothing in the API exposes these calculations yet. They are callable only
-  from Python.
-- No sequences are stored. The legacy `Sequences_tbl` has no ReagentVault
-  equivalent yet.
+- The stored sequence API exposes GC, mass, Tm, reverse complement, uridine
+  content, and peptide mass for sequences saved against a reagent. Assembly,
+  restriction, export, and mapping calculations are still callable only from
+  Python.
+- Sequences are stored in the `sequence` table, one record per reagent, type,
+  and role. The legacy `Sequences_tbl` is not migrated yet; no legacy data is
+  available.
 - Overlapping restriction sites keep the behaviour of Biopython 1.88, as in the
   legacy analysis; the overlapping-site limitation is tracked as an open item.
 - Vector sequence assembly covers the LoxP recombination replacement with primer
@@ -292,6 +296,13 @@ Export validity is a separate check from parity. The legacy output contained
 defects that made the files invalid (see the change log), and those were
 corrected rather than reproduced.
 
+The stored sequence API is covered by `tests/test_sequences_api.py`: CRUD and
+reagent cascade, whitespace and case normalization, IUPAC acceptance, rejection
+of a DNA sequence containing U, duplicate type and role, coordinate validation,
+and the property dispatch for DNA, RNA, and protein, including the HTTP 400
+path for ambiguous input. The property values are checked against the pure
+service; the formulas themselves are covered by the sequence service tests.
+
 ## Remaining scientific work
 
 From the checklist in the formal plan, section 13:
@@ -317,6 +328,17 @@ From the checklist in the formal plan, section 13:
   parameters and temperature, so it is recorded here and not implemented.
 
 ## Change log
+
+- **Stored sequences and property API (added, not legacy).** The `sequence`
+  table stores DNA, RNA, and protein sequences against a reagent, one per type
+  and role, with an optional translation frame and coordinates. Text is
+  whitespace-stripped, upper-cased, and validated against the full IUPAC
+  alphabet of its type. `SequenceStoreService` persists the records and
+  dispatches them to the pure calculations; `GET /api/sequences/{id}/properties`
+  returns GC, molecular weight, legacy Tm, nearest-neighbour Tm for DNA of at
+  least eight bases, reverse complement, uridine content, or peptide mass by
+  type. Ambiguous input that a calculation refuses returns HTTP 400 with the
+  calculation's reason. Derived values are not stored.
 
 - **Template linearisation (added, not legacy).** `find_linearisation_sites`
   lists the enzymes that cut a circular DNA template exactly once, with the cut
