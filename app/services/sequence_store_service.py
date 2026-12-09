@@ -9,10 +9,11 @@ this service validates input, reads and writes ``Sequence`` rows through the
 SQLAlchemy session, and delegates every calculation to ``SequenceService``,
 which stays pure and database free.
 
-Known gaps: exports and oligo profiles are not stored yet; each arrives in a
-later change. Assembly reads stored inputs and returns a preview, which is not
-persisted. Feature types are limited to the legacy taxonomy. No audit trail is
-written, and updates replace stored text in place.
+Known gaps: oligo profiles are not stored yet; they arrive in a later change.
+Assembly reads stored inputs and returns a preview, which is not persisted.
+Exports are read-only text, not stored files. Feature types are limited to the
+legacy taxonomy. No audit trail is written, and updates replace stored text in
+place.
 """
 
 from datetime import datetime, timezone
@@ -884,3 +885,114 @@ class SequenceStoreService:
             "sequence": assembled,
             "length": len(assembled),
         }
+
+    # ------------------------------------------------------------------
+    # Restriction analysis and exports
+    # ------------------------------------------------------------------
+
+    def _dna_record(self, sequence_id: int) -> Sequence:
+        """Fetch a stored sequence and require it to be DNA.
+
+        :param sequence_id: sequence database identifier.
+        :return: the Sequence.
+        :failure: raises ValueError when the sequence is absent or is not DNA.
+        """
+        record = self.get_sequence(sequence_id)
+        if record is None:
+            raise ValueError(f"Sequence {sequence_id} not found.")
+        if record.sequence_type != "DNA":
+            raise ValueError("Restriction analysis and GenBank export need a DNA sequence.")
+        return record
+
+    def restriction_sites(self, sequence_id: int, enzymes=None, linear: bool = True) -> dict:
+        """Return the restriction sites and digest bands of a stored DNA sequence.
+
+        :param sequence_id: sequence database identifier.
+        :param enzymes: optional list of enzyme names; the full set when None.
+        :param linear: True for a linear molecule, False for a circular one.
+        :return: dictionary with the per-enzyme cut positions, the sorted band
+            sizes, the topology, and the sequence length.
+        :failure: raises ValueError when the sequence is absent or not DNA, or
+            when the sequence or an enzyme name is invalid.
+        """
+        record = self._dna_record(sequence_id)
+        sites = SequenceService.find_restriction_sites(record.sequence, linear, enzymes)
+        bands = SequenceService.calculate_digest_bands(record.sequence, linear, enzymes)
+        return {
+            "sites": sites,
+            "bands": bands,
+            "linear": linear,
+            "length": len(record.sequence),
+        }
+
+    def restriction_map_report(self, sequence_id: int, enzymes: list[str]) -> str:
+        """Return the legacy band report for a stored circular vector.
+
+        :param sequence_id: sequence database identifier.
+        :param enzymes: names of the enzymes to digest with; at least one.
+        :return: the report text.
+        :failure: raises ValueError when the sequence is absent or not DNA, or
+            when no enzyme is given.
+        """
+        record = self._dna_record(sequence_id)
+        if not enzymes:
+            raise ValueError("At least one enzyme is required for a restriction map.")
+        return SequenceService.find_restriction_map_report(str(record.reagent_id), record.sequence, enzymes)
+
+    def restriction_analysis_text(self, sequence_id: int, max_cuts=None) -> str:
+        """Return the full legacy restriction analysis of a stored DNA sequence.
+
+        :param sequence_id: sequence database identifier.
+        :param max_cuts: optional cap on the number of cuts per listed enzyme.
+        :return: the analysis text.
+        :failure: raises ValueError when the sequence is absent or not DNA, or
+            when max_cuts is below one.
+        """
+        record = self._dna_record(sequence_id)
+        return SequenceService.find_restriction_analysis_text(str(record.reagent_id), record.sequence, max_cuts)
+
+    def genbank_content(self, sequence_id: int) -> str:
+        """Return the GenBank text of a stored DNA sequence and its features.
+
+        The reagent name, type, description, and source fill the header. The
+        accession is the reagent identifier as a string, because ReagentVault
+        has no accession property yet. Insert-specific fields stay empty.
+
+        :param sequence_id: sequence database identifier.
+        :return: the GenBank text.
+        :failure: raises ValueError when the sequence is absent or not DNA.
+        """
+        record = self._dna_record(sequence_id)
+        reagent = record.reagent
+        return SequenceService.find_genbank_content(
+            vector_name=reagent.name,
+            vector_sequence=record.sequence,
+            vector_type=reagent.reagent_type.name if reagent.reagent_type else "",
+            vector_description=reagent.description or "",
+            vector_comments="",
+            vector_source=reagent.source or "",
+            accession=str(record.reagent_id),
+            features=self.service_features(record.id),
+        )
+
+    def fasta_content(self, sequence_id: int) -> str:
+        """Return the FASTA text of a stored sequence.
+
+        :param sequence_id: sequence database identifier.
+        :return: the FASTA text, or empty content for an unknown export type.
+        :failure: raises ValueError when the sequence is absent.
+        """
+        record = self.get_sequence(sequence_id)
+        if record is None:
+            raise ValueError(f"Sequence {sequence_id} not found.")
+
+        reagent = record.reagent
+        export_type = {"DNA": "DNA", "RNA": "RNA", "PROTEIN": "Protein"}[record.sequence_type]
+        return SequenceService.find_fasta_content(
+            export_type=export_type,
+            identifier=str(record.reagent_id),
+            name=reagent.name,
+            sequence=record.sequence,
+            orf_start=record.start or 0,
+            orf_end=record.end or 0,
+        )

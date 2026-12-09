@@ -92,9 +92,10 @@
 # output, and features across the origin of a circular vector are not drawn.
 # RNA melting temperature is not ported, since the legacy RNA code has no
 # routine for it. Features are stored against sequences but not yet scoped to
-# vector or insert types. The database wiring behind the oligo, primer, export,
-# and assembly inputs is pending; stored sequences, their features, and their
-# properties are exposed through the sequence store API.
+# vector or insert types. The database wiring behind the oligo and primer
+# inputs is pending; stored sequences, their features, their properties,
+# assembly previews, restriction analysis, and GenBank and FASTA exports are
+# exposed through the sequence store API.
 
 import io
 import math

@@ -244,9 +244,10 @@ Cloning sites and linkers are stored as features with their own types.
 - Ambiguous codons translate to X; the residue they could encode is not
   inferred, and an ambiguous codon can hide a stop codon.
 - The stored sequence API exposes GC, mass, Tm, reverse complement, uridine
-  content, and peptide mass for sequences saved against a reagent, and a vector
-  assembly preview driven by stored sites and linkers. Restriction, export, and
-  mapping calculations are still callable only from Python.
+  content, and peptide mass for sequences saved against a reagent, a vector
+  assembly preview driven by stored sites and linkers, restriction sites and
+  bands, the restriction map and analysis text, and GenBank and FASTA exports.
+  Primer and oligo mapping calculations are still callable only from Python.
 - Sequences are stored in the `sequence` table, one record per reagent, type,
   and role. The legacy `Sequences_tbl` is not migrated yet; no legacy data is
   available.
@@ -330,6 +331,15 @@ From the checklist in the formal plan, section 13:
   parameters and temperature, so it is recorded here and not implemented.
 
 ## Change log
+
+- **Restriction analysis and exports over stored sequences (added, not legacy).**
+  `SequenceStoreService` runs the restriction search and digest bands on a
+  stored DNA sequence, with linear or circular topology, and builds the legacy
+  band report and full analysis text. It also builds the GenBank export from the
+  stored reagent header, the DNA sequence, and its features, and the FASTA
+  export of a DNA, RNA, or protein sequence. The reagent identifier stands in
+  for the accession, because there is no accession property yet. The exports
+  are returned as text and are not stored.
 
 - **Assembly preview from stored inputs (added, not legacy).** `SequenceStoreService`
   reads a vector's DNA sequence and its 5'/3' cloning site and linker features
@@ -652,7 +662,8 @@ From the checklist in the formal plan, section 13:
   enzyme set or a named subset with Biopython's `Bio.Restriction`, treating
   vectors as circular and inserts as linear, and computes linear and circular
   digest band sizes. Regression and Biopython cross-check tests were added in
-  the same change. The API does not expose the analysis yet.
+  the same change. The API did not expose the analysis at that point; the
+  stored sequence API now does.
 
 - **Validity review, after commit `de7f24f`.** Documented the molecular weight
   convention and the legacy Tm limits. Added the nearest-neighbour Tm. Made

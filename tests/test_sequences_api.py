@@ -1,6 +1,9 @@
 """Tests for the ReagentVault stored sequence JSON API and service."""
 
+import io
+
 import pytest
+from Bio import SeqIO
 
 from app import create_app
 from app.config import TestingConfig
@@ -687,3 +690,143 @@ def test_assemble_vector_rejects_invalid_requests(client):
         json={"insert_id": insert["id"], "strategy": "non-recombinant"},
     )
     assert missing_sites.status_code == 400
+
+
+# ---------------------------------------------------------------------
+# Restriction analysis and exports
+# ---------------------------------------------------------------------
+
+
+def test_restriction_sites_and_bands(client):
+    """Restriction sites and bands are computed for linear and circular molecules."""
+    reagent = _create_reagent(client)
+    text = "AAAAGAATTCCCCCGGGGAATTCAAAA"
+    created = _create_sequence(client, reagent["id"], sequence=text)
+
+    linear = client.get(f"/api/sequences/{created['id']}/restriction-sites?enzyme=EcoRI")
+    assert linear.status_code == 200
+    linear_item = linear.get_json()["item"]
+    assert linear_item["sites"]["EcoRI"]
+    assert linear_item["bands"] == SequenceService.calculate_digest_bands(text, True, ["EcoRI"])
+    assert sum(linear_item["bands"]) == len(text)
+    assert linear_item["linear"] is True
+
+    circular = client.get(f"/api/sequences/{created['id']}/restriction-sites?enzyme=EcoRI&linear=false")
+    assert circular.status_code == 200
+    circular_item = circular.get_json()["item"]
+    assert circular_item["bands"] == SequenceService.calculate_digest_bands(text, False, ["EcoRI"])
+    assert circular_item["linear"] is False
+
+
+def test_restriction_endpoints_reject_invalid_input(client):
+    """Unknown enzymes, non-DNA sequences, and bad flags return 400."""
+    reagent = _create_reagent(client)
+    dna = _create_sequence(client, reagent["id"], sequence="AAAAGAATTCCCCC")
+    rna = _create_sequence(client, reagent["id"], sequence_type="RNA", sequence="AAAAGAAUUCCCCC")
+
+    unknown_enzyme = client.get(f"/api/sequences/{dna['id']}/restriction-sites?enzyme=NotAnEnzyme")
+    assert unknown_enzyme.status_code == 400
+
+    not_dna = client.get(f"/api/sequences/{rna['id']}/restriction-sites")
+    assert not_dna.status_code == 400
+
+    bad_flag = client.get(f"/api/sequences/{dna['id']}/restriction-sites?linear=maybe")
+    assert bad_flag.status_code == 400
+
+
+def test_restriction_map_report(client):
+    """The band report matches the pure routine and needs an enzyme."""
+    reagent = _create_reagent(client)
+    text = "AAAAGAATTCCCCCGGGGAATTCAAAA"
+    created = _create_sequence(client, reagent["id"], sequence=text)
+
+    response = client.get(f"/api/sequences/{created['id']}/restriction-map?enzyme=EcoRI")
+    assert response.status_code == 200
+    content = response.get_json()["item"]["content"]
+    assert content == SequenceService.find_restriction_map_report(str(reagent["id"]), text, ["EcoRI"])
+
+    missing_enzyme = client.get(f"/api/sequences/{created['id']}/restriction-map")
+    assert missing_enzyme.status_code == 400
+
+
+def test_restriction_analysis_text(client):
+    """The full analysis names the reagent and honours max_cuts."""
+    reagent = _create_reagent(client)
+    created = _create_sequence(client, reagent["id"], sequence="AAAAGAATTCCCCCGGGGAATTCAAAA")
+
+    response = client.get(f"/api/sequences/{created['id']}/restriction-analysis?max_cuts=3")
+    assert response.status_code == 200
+    content = response.get_json()["item"]["content"]
+    assert "Restriction analysis for " + str(reagent["id"]) in content
+
+    bad_cap = client.get(f"/api/sequences/{created['id']}/restriction-analysis?max_cuts=abc")
+    assert bad_cap.status_code == 400
+
+    zero_cap = client.get(f"/api/sequences/{created['id']}/restriction-analysis?max_cuts=0")
+    assert zero_cap.status_code == 400
+
+
+def test_genbank_export(client):
+    """The GenBank export of a stored vector parses with Biopython."""
+    reagent = _create_reagent(client)
+    text = "ATGCGCATGCGCATGC"
+    created = _create_sequence(client, reagent["id"], sequence=text)
+    _create_feature(client, created["id"], type="Promoter", name="CMV", start=1, end=6)
+
+    response = client.get(f"/api/sequences/{created['id']}/export/genbank")
+    assert response.status_code == 200
+    content = response.get_json()["item"]["content"]
+    assert content.startswith("LOCUS")
+    assert content.endswith("//\n")
+
+    parsed = SeqIO.read(io.StringIO(content), "genbank")
+    assert str(parsed.seq).upper() == text
+    assert any(feature.type == "promoter" for feature in parsed.features)
+
+
+def test_genbank_export_requires_dna(client):
+    """GenBank export refuses an RNA sequence."""
+    reagent = _create_reagent(client)
+    created = _create_sequence(client, reagent["id"], sequence_type="RNA", sequence="AUGCAU")
+
+    response = client.get(f"/api/sequences/{created['id']}/export/genbank")
+    assert response.status_code == 400
+
+
+def test_fasta_export_dna_rna_protein(client):
+    """FASTA export names the sequence and parses for each sequence type."""
+    reagent = _create_reagent(client)
+    dna = _create_sequence(client, reagent["id"], sequence="ATGCGC")
+
+    dna_response = client.get(f"/api/sequences/{dna['id']}/export/fasta")
+    assert dna_response.status_code == 200
+    dna_content = dna_response.get_json()["item"]["content"]
+    assert dna_content.startswith(f">{reagent['id']}: {reagent['name']}; length 6")
+    assert SeqIO.read(io.StringIO(dna_content), "fasta").seq == "ATGCGC"
+
+    rna = _create_sequence(client, reagent["id"], sequence_type="RNA", sequence="AUGCAU")
+    rna_content = client.get(f"/api/sequences/{rna['id']}/export/fasta").get_json()["item"]["content"]
+    assert "length 6" in rna_content
+    assert SeqIO.read(io.StringIO(rna_content), "fasta").seq == "AUGCAU"
+
+    protein = _create_sequence(
+        client,
+        reagent["id"],
+        sequence_type="PROTEIN",
+        sequence="MKV",
+        frame=1,
+        start=3,
+        end=9,
+    )
+    protein_content = client.get(f"/api/sequences/{protein['id']}/export/fasta").get_json()["item"]["content"]
+    assert "at nt 3-9" in protein_content
+    assert SeqIO.read(io.StringIO(protein_content), "fasta").seq == "MKV"
+
+
+def test_restriction_and_export_routes_not_found(client):
+    """Every restriction and export route returns 404 for an unknown sequence."""
+    assert client.get("/api/sequences/999/restriction-sites").status_code == 404
+    assert client.get("/api/sequences/999/restriction-map?enzyme=EcoRI").status_code == 404
+    assert client.get("/api/sequences/999/restriction-analysis").status_code == 404
+    assert client.get("/api/sequences/999/export/genbank").status_code == 404
+    assert client.get("/api/sequences/999/export/fasta").status_code == 404

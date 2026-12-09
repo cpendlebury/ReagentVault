@@ -6,8 +6,8 @@ the computed properties endpoint, and the features annotated on a sequence.
 Direction of control: request payloads are parsed here and validated by the
 sequence store service; responses are JSON envelopes.
 
-Known gaps: export and oligo endpoints are not added yet. The assembly
-endpoint previews a construction and does not persist the result.
+Known gaps: oligo endpoints are not added yet. The assembly endpoint previews
+a construction and does not persist the result.
 """
 
 from flask import jsonify, request
@@ -284,3 +284,142 @@ def assemble_vector(reagent_id: int):
         return jsonify(error=str(error)), 400
 
     return jsonify(item=result), 200
+
+
+# ---------------------------------------------------------------------
+# Restriction analysis and exports
+# ---------------------------------------------------------------------
+
+
+def _bool_arg(name: str, default: bool) -> bool:
+    """Read an optional boolean query parameter.
+
+    :param name: query parameter name.
+    :param default: value returned when the parameter is absent.
+    :return: the parsed boolean.
+    :failure: raises ValueError when the value is not a recognized boolean.
+    """
+    raw = request.args.get(name)
+    if raw is None:
+        return default
+    lowered = raw.strip().lower()
+    if lowered in ("true", "1", "yes"):
+        return True
+    if lowered in ("false", "0", "no"):
+        return False
+    raise ValueError(f"{name} must be true or false.")
+
+
+def _enzyme_args():
+    """Read the repeated enzyme query parameter.
+
+    :return: list of enzyme names, or None when none were given. A value may
+        hold several names separated by commas.
+    """
+    names = []
+    for raw in request.args.getlist("enzyme"):
+        names.extend(part.strip() for part in raw.split(",") if part.strip())
+    return names or None
+
+
+@api.get("/sequences/<int:sequence_id>/restriction-sites")
+def get_restriction_sites(sequence_id: int):
+    """Return the restriction sites and digest bands of a stored DNA sequence.
+
+    Query parameters: ``linear`` (boolean, default true) and ``enzyme``
+    (repeatable, or comma separated; the full enzyme set when absent).
+
+    :return: JSON response with the sites, bands, topology, and length.
+    :failure: HTTP 400 for invalid input, HTTP 404 when the sequence is absent.
+    """
+    if sequence_store_service.get_sequence(sequence_id) is None:
+        return jsonify(error=f"Sequence {sequence_id} not found."), 404
+
+    try:
+        result = sequence_store_service.restriction_sites(
+            sequence_id,
+            enzymes=_enzyme_args(),
+            linear=_bool_arg("linear", True),
+        )
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+
+    return jsonify(item=result), 200
+
+
+@api.get("/sequences/<int:sequence_id>/restriction-map")
+def get_restriction_map(sequence_id: int):
+    """Return the legacy restriction band report of a stored circular vector.
+
+    Query parameter: ``enzyme`` (repeatable or comma separated, at least one).
+
+    :return: JSON response with the report text under ``content``.
+    :failure: HTTP 400 for invalid input, HTTP 404 when the sequence is absent.
+    """
+    if sequence_store_service.get_sequence(sequence_id) is None:
+        return jsonify(error=f"Sequence {sequence_id} not found."), 404
+
+    try:
+        content = sequence_store_service.restriction_map_report(sequence_id, _enzyme_args() or [])
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+
+    return jsonify(item={"content": content}), 200
+
+
+@api.get("/sequences/<int:sequence_id>/restriction-analysis")
+def get_restriction_analysis(sequence_id: int):
+    """Return the full legacy restriction analysis of a stored DNA sequence.
+
+    Query parameter: ``max_cuts`` (optional integer cap per listed enzyme).
+
+    :return: JSON response with the analysis text under ``content``.
+    :failure: HTTP 400 for invalid input, HTTP 404 when the sequence is absent.
+    """
+    if sequence_store_service.get_sequence(sequence_id) is None:
+        return jsonify(error=f"Sequence {sequence_id} not found."), 404
+
+    raw_max_cuts = request.args.get("max_cuts")
+    try:
+        max_cuts = int(raw_max_cuts) if raw_max_cuts is not None else None
+        content = sequence_store_service.restriction_analysis_text(sequence_id, max_cuts=max_cuts)
+    except (TypeError, ValueError) as error:
+        return jsonify(error=str(error) or "max_cuts must be an integer."), 400
+
+    return jsonify(item={"content": content}), 200
+
+
+@api.get("/sequences/<int:sequence_id>/export/genbank")
+def export_genbank(sequence_id: int):
+    """Return the GenBank text of a stored DNA sequence and its features.
+
+    :return: JSON response with the format and content.
+    :failure: HTTP 400 when the sequence is not DNA, HTTP 404 when absent.
+    """
+    if sequence_store_service.get_sequence(sequence_id) is None:
+        return jsonify(error=f"Sequence {sequence_id} not found."), 404
+
+    try:
+        content = sequence_store_service.genbank_content(sequence_id)
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+
+    return jsonify(item={"format": "genbank", "content": content}), 200
+
+
+@api.get("/sequences/<int:sequence_id>/export/fasta")
+def export_fasta(sequence_id: int):
+    """Return the FASTA text of a stored sequence.
+
+    :return: JSON response with the format and content.
+    :failure: HTTP 404 when the sequence is absent.
+    """
+    if sequence_store_service.get_sequence(sequence_id) is None:
+        return jsonify(error=f"Sequence {sequence_id} not found."), 404
+
+    try:
+        content = sequence_store_service.fasta_content(sequence_id)
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+
+    return jsonify(item={"format": "fasta", "content": content}), 200

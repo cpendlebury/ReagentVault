@@ -225,6 +225,18 @@ These endpoints read the stored sequence, cloning site, and linker features of a
 
 Site and linker overrides default to the stored features. For `hybrid`, a site is either one enzyme name or a two element array: `[vector side, insert side]` for the 5' site, `[insert side, vector side]` for the 3' site.
 
+### Restriction analysis
+
+All five endpoints need a stored DNA sequence (`404` when the sequence is absent, `400` when it is not DNA).
+
+| Method | Path | Success | Notes |
+|---|---|---|---|
+| GET | `/api/sequences/{id}/restriction-sites` | `200` | Query parameters: `linear` (boolean, default `true`) and `enzyme` (repeatable or comma separated; the full enzyme set when absent). Returns `{"item": {"sites": {"EcoRI": [6, 19]}, "bands": [...], "linear": true, "length": 24}}`. `400` for an unknown enzyme, an invalid sequence, or a bad boolean. |
+| GET | `/api/sequences/{id}/restriction-map` | `200` | Query parameter `enzyme` (at least one). Returns `{"item": {"content": "..."}}`, the legacy band report of a circular vector. |
+| GET | `/api/sequences/{id}/restriction-analysis` | `200` | Query parameter `max_cuts` (optional positive integer). Returns `{"item": {"content": "..."}}`, the full Biopython analysis text. |
+| GET | `/api/sequences/{id}/export/genbank` | `200` | Returns `{"item": {"format": "genbank", "content": "..."}}`. The reagent name, type, description, and source fill the header; the accession is the reagent identifier; the stored features become the FEATURES block. `400` when the sequence is not DNA. |
+| GET | `/api/sequences/{id}/export/fasta` | `200` | Returns `{"item": {"format": "fasta", "content": "..."}}` for a DNA, RNA, or protein sequence. A protein sequence uses its stored frame coordinates for the translated window. |
+
 ## Containers
 
 Fields: `id`, `type`, `size`, `rows`, `cols`, `num_wells`, `name`,

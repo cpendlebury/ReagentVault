@@ -27,10 +27,10 @@ is sound.
 | Login rate limiting, HTTPS, secure cookies | Not started |
 | DNA and RNA calculations (GC, MW, Tm, reverse complement, RNA MW) | Ported with documented conventions; RNA molecular weight matches Biopython exactly. RNA GC, uridine content, reverse complement, an mRNA ORF check, modified residues with a poly(A) tail and a caller-supplied cap, and template linearisation sites are added, not legacy |
 | Translation and peptide mass | Partly ported; parity not yet tested |
-| ORF scanning and frame report, splice ORFs, restriction analysis and map output, sequence features | Ported as pure functions in `SequenceService`; no API routes yet |
-| Stored sequences and property API | Done: sequence CRUD per reagent, feature CRUD (including cloning sites and linkers), computed DNA/RNA/protein properties, and an assembly preview from stored sites and linkers; export wiring pending |
+| ORF scanning and frame report, splice ORFs | Ported as pure functions in `SequenceService`; no API routes yet |
+| Stored sequences and property API | Done: sequence CRUD per reagent, feature CRUD (including cloning sites and linkers), computed DNA/RNA/protein properties, an assembly preview from stored sites and linkers, and restriction analysis with GenBank/FASTA exports; primer/oligo wiring pending |
 | LoxP recombination assembly, non-recombinant and hybrid assembly (including degenerate sites, optional linkers), Gateway entry and expression clones, insert translation | Ported as pure functions |
-| Oligo map, sequencing primer mapping, GenBank and FASTA export content | Ported as pure functions; database wiring and the map drawing pending |
+| Oligo map, sequencing primer mapping | Ported as pure functions; database wiring and the map drawing pending |
 | Vector map drawing | Circle, marker, arcs, labels, and legend ported; `drawMap2` is an unused prototype and is not ported |
 | Docker and deployment | Not started |
 | Frontend | Not started |
@@ -60,7 +60,7 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 261 tests and all pass.
+The suite has 269 tests and all pass.
 
 ## Documentation
 
