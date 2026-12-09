@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Preps · ReagentVault{% endblock %}
+
+{% block content %}
+<h1>Preps</h1>
+
+<p><a role="button" href="{{ url_for('web.new_prep') }}">New prep</a></p>
+
+{% if preps %}
+<table>
+  <thead>
+    <tr>
+      <th scope="col">ID</th>
+      <th scope="col">Name</th>
+      <th scope="col">Reagent</th>
+      <th scope="col">Location</th>
+      <th scope="col">Status</th>
+      <th scope="col">Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for prep in preps %}
+    <tr>
+      <td>{{ prep.id }}</td>
+      <td>{{ prep.name }}</td>
+      <td>{{ reagents.get(prep.reagent_id, "—") if prep.reagent_id else "—" }}</td>
+      <td>{{ wells.get(prep.well_id, "Well " ~ prep.well_id) if prep.well_id else "—" }}</td>
+      <td>{{ prep.status }}</td>
+      <td class="actions">
+        <a href="{{ url_for('web.edit_prep', prep_id=prep.id) }}">Edit</a>
+        <form method="post" action="{{ url_for('web.delete_prep', prep_id=prep.id) }}"
+              x-data @submit="if (!confirm('Delete this prep?')) $event.preventDefault()">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="secondary outline">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No preps yet.</p>
+{% endif %}
+{% endblock %}

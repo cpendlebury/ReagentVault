@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+
+{% block title %}{{ "Edit" if prep else "New" }} prep · ReagentVault{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('web.list_preps') }}">← Preps</a></p>
+<h1>{{ "Edit" if prep else "New" }} prep</h1>
+
+{% if error %}
+<p class="error" role="alert">{{ error }}</p>
+{% endif %}
+
+<form method="post"
+      action="{{ url_for('web.update_prep', prep_id=prep.id) if prep else url_for('web.create_prep') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <label>
+    Name
+    <input name="name" value="{{ form['name'] or '' }}" maxlength="255" required autofocus>
+  </label>
+
+  <label>
+    Reagent
+    <select name="reagent_id">
+      <option value="">None</option>
+      {% for reagent in reagents %}
+      <option value="{{ reagent.id }}" {% if form['reagent_id'] | string == reagent.id | string %}selected{% endif %}>
+        {{ reagent.id }} · {{ reagent.name }}
+      </option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label>
+    Well
+    <select name="well_id">
+      <option value="">None</option>
+      {% for container, wells in wells_by_container %}
+        {% if wells %}
+        <optgroup label="{{ container.name or 'Container ' ~ container.id }}">
+          {% for well in wells %}
+          <option value="{{ well.id }}" {% if form['well_id'] | string == well.id | string %}selected{% endif %}>
+            {{ well.row_char }}{{ well.col }}
+          </option>
+          {% endfor %}
+        </optgroup>
+        {% endif %}
+      {% endfor %}
+    </select>
+  </label>
+
+  <label>
+    Status
+    <input name="status" value="{{ form['status'] or 'ACTIVE' }}">
+  </label>
+
+  <label>
+    Properties (JSON object)
+    <textarea name="properties" rows="4" placeholder='{"example": "value"}'>{{ form['properties'] or '' }}</textarea>
+  </label>
+
+  <button type="submit">{{ "Save" if prep else "Create" }}</button>
+</form>
+{% endblock %}

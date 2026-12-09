@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}{{ container.name or "Container " ~ container.id }} · ReagentVault{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('web.list_containers') }}">← Containers</a></p>
+<h1>{{ container.name or "Container " ~ container.id }}</h1>
+
+<div class="actions">
+  <a role="button" href="{{ url_for('web.edit_container', container_id=container.id) }}">Edit</a>
+  <form method="post" action="{{ url_for('web.delete_container', container_id=container.id) }}"
+        x-data @submit="if (!confirm('Delete this container?')) $event.preventDefault()">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="secondary outline">Delete</button>
+  </form>
+</div>
+
+<table class="properties">
+  <tbody>
+    <tr><th scope="row">ID</th><td>{{ container.id }}</td></tr>
+    <tr><th scope="row">Type</th><td>{{ container.type }}</td></tr>
+    <tr><th scope="row">Size</th><td>{{ container.size or "—" }}</td></tr>
+    <tr><th scope="row">Rows × cols</th><td>{{ container.rows if container.rows is not none else "—" }} × {{ container.cols if container.cols is not none else "—" }}</td></tr>
+    <tr><th scope="row">Number of wells</th><td>{{ container.num_wells if container.num_wells is not none else "—" }}</td></tr>
+    <tr><th scope="row">Status</th><td>{{ container.status }}</td></tr>
+    <tr><th scope="row">Description</th><td>{{ container.description or "—" }}</td></tr>
+  </tbody>
+</table>
+
+{% if container.properties_json %}
+<h2>Properties</h2>
+<pre>{{ container.properties_json | tojson(indent=2) }}</pre>
+{% endif %}
+
+<h2>Wells</h2>
+
+{% if wells %}
+<table>
+  <thead>
+    <tr><th scope="col">ID</th><th scope="col">Well</th><th scope="col">Row</th><th scope="col">Column</th><th scope="col">Actions</th></tr>
+  </thead>
+  <tbody>
+    {% for well in wells %}
+    <tr>
+      <td>{{ well.id }}</td>
+      <td>{{ well.row_char }}{{ well.col }}</td>
+      <td>{{ well.row_num }}</td>
+      <td>{{ well.col }}</td>
+      <td class="actions">
+        <form method="post" action="{{ url_for('web.delete_well', container_id=container.id, well_id=well.id) }}"
+              x-data @submit="if (!confirm('Delete this well?')) $event.preventDefault()">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="secondary outline">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No wells yet.</p>
+{% endif %}
+
+<form method="post" action="{{ url_for('web.create_well', container_id=container.id) }}" class="inline-well-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>
+    Row
+    <input type="number" name="row_num" min="1" required>
+  </label>
+  <label>
+    Column
+    <input type="number" name="col" min="1" required>
+  </label>
+  <button type="submit">Add well</button>
+</form>
+{% endblock %}

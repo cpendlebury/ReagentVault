@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title %}{{ "Edit" if container else "New" }} container · ReagentVault{% endblock %}
+
+{% block content %}
+<p>
+  {% if container %}
+  <a href="{{ url_for('web.container_detail', container_id=container.id) }}">← {{ container.name or "Container " ~ container.id }}</a>
+  {% else %}
+  <a href="{{ url_for('web.list_containers') }}">← Containers</a>
+  {% endif %}
+</p>
+<h1>{{ "Edit" if container else "New" }} container</h1>
+
+{% if error %}
+<p class="error" role="alert">{{ error }}</p>
+{% endif %}
+
+<form method="post"
+      action="{{ url_for('web.update_container', container_id=container.id) if container else url_for('web.create_container') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <label>
+    Type
+    <input name="type" value="{{ form['type'] or '' }}" maxlength="128" required autofocus>
+  </label>
+
+  <label>
+    Name
+    <input name="name" value="{{ form['name'] or '' }}" maxlength="255">
+  </label>
+
+  <label>
+    Size
+    <input name="size" value="{{ form['size'] or '' }}" maxlength="64" placeholder="96-well plate">
+  </label>
+
+  <div class="grid">
+    <label>
+      Rows
+      <input type="number" name="rows" min="1" value="{{ form['rows'] or '' }}">
+    </label>
+    <label>
+      Columns
+      <input type="number" name="cols" min="1" value="{{ form['cols'] or '' }}">
+    </label>
+    <label>
+      Number of wells
+      <input type="number" name="num_wells" min="1" value="{{ form['num_wells'] or '' }}">
+    </label>
+  </div>
+
+  <label>
+    Status
+    <input name="status" value="{{ form['status'] or 'ACTIVE' }}">
+  </label>
+
+  <label>
+    Description
+    <textarea name="description">{{ form['description'] or '' }}</textarea>
+  </label>
+
+  <label>
+    Properties (JSON object)
+    <textarea name="properties" rows="4" placeholder='{"example": "value"}'>{{ form['properties'] or '' }}</textarea>
+  </label>
+
+  <button type="submit">{{ "Save" if container else "Create" }}</button>
+</form>
+{% endblock %}

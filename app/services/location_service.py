@@ -217,6 +217,14 @@ class LocationService:
             stmt = stmt.filter(Well.container_id == container_id)
         return stmt.order_by(Well.id).all()
 
+    def get_well(self, well_id: int):
+        """Fetch a well by its identifier.
+
+        :param well_id: well database identifier.
+        :return: matching Well or None when absent.
+        """
+        return db.session.get(Well, well_id)
+
     def delete_well(self, well_id: int) -> bool:
         """Delete a well record.
 

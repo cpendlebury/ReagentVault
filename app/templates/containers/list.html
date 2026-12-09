@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}Containers · ReagentVault{% endblock %}
+
+{% block content %}
+<h1>Containers</h1>
+
+<p><a role="button" href="{{ url_for('web.new_container') }}">New container</a></p>
+
+{% if containers %}
+<table>
+  <thead>
+    <tr>
+      <th scope="col">ID</th>
+      <th scope="col">Type</th>
+      <th scope="col">Name</th>
+      <th scope="col">Rows × cols</th>
+      <th scope="col">Wells</th>
+      <th scope="col">Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for container in containers %}
+    <tr>
+      <td>{{ container.id }}</td>
+      <td>{{ container.type }}</td>
+      <td><a href="{{ url_for('web.container_detail', container_id=container.id) }}">{{ container.name or "Container " ~ container.id }}</a></td>
+      <td>{{ container.rows if container.rows is not none else "—" }} × {{ container.cols if container.cols is not none else "—" }}</td>
+      <td>{{ container.num_wells if container.num_wells is not none else "—" }}</td>
+      <td>{{ container.status }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No containers yet.</p>
+{% endif %}
+{% endblock %}

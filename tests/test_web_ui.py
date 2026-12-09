@@ -5,7 +5,7 @@ import pytest
 from app import create_app
 from app.config import TestingConfig
 from app.db import db
-from app.services import ReagentService, SequenceStoreService
+from app.services import LocationService, ReagentService, SequenceStoreService
 
 EMAIL = "web-tests@example.com"
 PASSWORD = "test-password-123"
@@ -273,3 +273,154 @@ def test_reagent_delete_from_ui(client):
     response = client.post(f"/reagents/{reagent.id}/delete")
     assert response.status_code == 302
     assert ReagentService().get_reagent(reagent.id) is None
+
+
+# ---------------------------------------------------------------------
+# Locations: containers, wells, preps
+# ---------------------------------------------------------------------
+
+
+def test_container_pages(client):
+    """A container is created, edited, and deleted through the web forms."""
+    _login(client)
+
+    created = client.post(
+        "/containers",
+        data={"type": "Plate", "name": "Box 1", "rows": "2", "cols": "3", "status": "ACTIVE"},
+    )
+    assert created.status_code == 302
+
+    container = LocationService().list_containers()[0]
+    assert container.num_wells == 6
+    assert b"Box 1" in client.get("/containers").data
+    assert client.get(f"/containers/{container.id}").status_code == 200
+    assert client.get(f"/containers/{container.id}/edit").status_code == 200
+
+    updated = client.post(
+        f"/containers/{container.id}",
+        data={"type": "Plate", "name": "Box 2", "rows": "2", "cols": "2", "status": "ACTIVE"},
+    )
+    assert updated.status_code == 302
+    refreshed = LocationService().get_container(container.id)
+    assert refreshed.name == "Box 2"
+    assert refreshed.num_wells == 4
+
+    deleted = client.post(f"/containers/{container.id}/delete")
+    assert deleted.status_code == 302
+    assert LocationService().get_container(container.id) is None
+
+
+def test_container_form_rejects_bad_numbers(client):
+    """A non-numeric row count is a form error, not a server error."""
+    _login(client)
+
+    response = client.post("/containers", data={"type": "Plate", "rows": "abc"})
+    assert response.status_code == 200
+    assert b"Rows must be a whole number." in response.data
+    assert LocationService().list_containers() == []
+
+
+def test_well_create_and_delete(client):
+    """A well is added to a container and deleted from its page."""
+    container = LocationService().create_container("Plate", rows=2, cols=2, name="Box")
+    _login(client)
+
+    created = client.post(f"/containers/{container.id}/wells", data={"row_num": "1", "col": "1"})
+    assert created.status_code == 302
+    wells = LocationService().list_wells(container_id=container.id)
+    assert len(wells) == 1
+    assert wells[0].row_char == "A"
+
+    duplicate = client.post(
+        f"/containers/{container.id}/wells",
+        data={"row_num": "1", "col": "1"},
+        follow_redirects=True,
+    )
+    assert b"already exists" in duplicate.data
+    assert len(LocationService().list_wells(container_id=container.id)) == 1
+
+    deleted = client.post(f"/containers/{container.id}/wells/{wells[0].id}/delete")
+    assert deleted.status_code == 302
+    assert LocationService().list_wells(container_id=container.id) == []
+
+
+def test_well_delete_requires_the_owning_container(client):
+    """A well cannot be deleted through another container's path (A2)."""
+    first = LocationService().create_container("Plate")
+    second = LocationService().create_container("Box")
+    well = LocationService().create_well(first.id, 1, 1)
+    _login(client)
+
+    response = client.post(f"/containers/{second.id}/wells/{well.id}/delete")
+    assert response.status_code == 404
+    assert LocationService().get_well(well.id) is not None
+
+
+def test_container_delete_refused_with_wells(client):
+    """A container holding wells is kept and the reason is flashed."""
+    container = LocationService().create_container("Plate", name="Box")
+    LocationService().create_well(container.id, 1, 1)
+    _login(client)
+
+    response = client.post(f"/containers/{container.id}/delete", follow_redirects=True)
+    assert response.status_code == 200
+    assert b"still holds wells" in response.data
+    assert LocationService().get_container(container.id) is not None
+
+
+def test_prep_pages(client):
+    """A prep is created, edited, and deleted through the web forms."""
+    reagent = _seed_reagent()
+    container = LocationService().create_container("Plate", name="Box")
+    well = LocationService().create_well(container.id, 1, 1)
+    _login(client)
+
+    created = client.post(
+        "/preps",
+        data={
+            "name": "prep-1",
+            "reagent_id": str(reagent.id),
+            "well_id": str(well.id),
+            "status": "ACTIVE",
+            "properties": '{"volume": 100}',
+        },
+    )
+    assert created.status_code == 302
+
+    prep = LocationService().list_preps()[0]
+    assert prep.properties_json == {"volume": 100}
+    assert b"prep-1" in client.get("/preps").data
+    assert client.get(f"/preps/{prep.id}/edit").status_code == 200
+
+    updated = client.post(
+        f"/preps/{prep.id}",
+        data={"name": "prep-2", "reagent_id": "", "well_id": "", "status": "DEPRECATED", "properties": ""},
+    )
+    assert updated.status_code == 302
+    refreshed = LocationService().get_prep(prep.id)
+    assert refreshed.name == "prep-2"
+    assert refreshed.status == "DEPRECATED"
+
+    deleted = client.post(f"/preps/{prep.id}/delete")
+    assert deleted.status_code == 302
+    assert LocationService().get_prep(prep.id) is None
+
+
+def test_prep_form_validation(client):
+    """Invalid prep input re-renders the form and stores nothing."""
+    _login(client)
+
+    blank = client.post("/preps", data={"name": ""})
+    assert blank.status_code == 200
+    assert b"must not be blank" in blank.data
+
+    unknown_reagent = client.post("/preps", data={"name": "x", "reagent_id": "999"})
+    assert unknown_reagent.status_code == 200
+    assert b"Referenced reagent or well not found." in unknown_reagent.data
+    assert LocationService().list_preps() == []
+
+
+def test_location_form_pages_require_login(client):
+    """The location pages are behind the login guard."""
+    for path in ("/containers", "/containers/new", "/preps", "/preps/new"):
+        assert client.get(path).status_code == 302

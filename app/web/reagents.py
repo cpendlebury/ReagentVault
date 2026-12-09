@@ -18,6 +18,7 @@ from flask import abort, flash, redirect, render_template, request, url_for
 
 from ..services import LocationService, OligoService, ReagentService, SequenceStoreService
 from . import web
+from .forms import parse_properties
 
 reagent_service = ReagentService()
 location_service = LocationService()
@@ -85,26 +86,6 @@ def _reagent_type_id(raw):
         raise ValueError("Reagent type must be chosen from the list.") from error
 
 
-def _parse_properties(raw):
-    """Parse the properties textarea as a JSON object.
-
-    :param raw: textarea text, empty for no properties.
-    :return: the parsed dictionary, or None when empty.
-    :failure: raises ValueError when the text is not valid JSON or not an
-        object.
-    """
-    cleaned = (raw or "").strip()
-    if not cleaned:
-        return None
-    try:
-        value = json.loads(cleaned)
-    except json.JSONDecodeError as error:
-        raise ValueError(f"Properties must be valid JSON: {error.msg}.") from error
-    if not isinstance(value, dict):
-        raise ValueError("Properties must be a JSON object.")
-    return value
-
-
 def _render_form(reagent=None, form=None, error=None):
     """Render the reagent form for creation or editing.
 
@@ -147,7 +128,7 @@ def create_reagent():
             description=form["description"] or None,
             source=form["source"] or None,
             restrictions=form["restrictions"] or None,
-            properties=_parse_properties(form["properties"]),
+            properties=parse_properties(form["properties"]),
         )
     except ValueError as error:
         return _render_form(form=form, error=str(error))
@@ -201,7 +182,7 @@ def update_reagent(reagent_id: int):
                 "description": form["description"] or None,
                 "source": form["source"] or None,
                 "restrictions": form["restrictions"] or None,
-                "properties": _parse_properties(form["properties"]),
+                "properties": parse_properties(form["properties"]),
             },
         )
     except ValueError as error:
