@@ -37,12 +37,19 @@ def client(app):
 
 
 def _create_reagent(client, name: str = "pLac2") -> dict:
-    """Create a reagent type and a reagent through the API, returning the reagent."""
-    reagent_type = client.post("/api/reagent-types", json={"name": "Vector"})
-    assert reagent_type.status_code == 201
+    """Create a reagent through the API, reusing the Vector type when present."""
+    types = client.get("/api/reagent-types").get_json()["items"]
+    existing = [item for item in types if item["name"].lower() == "vector"]
+    if existing:
+        reagent_type_id = existing[0]["id"]
+    else:
+        reagent_type = client.post("/api/reagent-types", json={"name": "Vector"})
+        assert reagent_type.status_code == 201
+        reagent_type_id = reagent_type.get_json()["item"]["id"]
+
     reagent = client.post(
         "/api/reagents",
-        json={"name": name, "reagent_type_id": reagent_type.get_json()["item"]["id"]},
+        json={"name": name, "reagent_type_id": reagent_type_id},
     )
     assert reagent.status_code == 201
     return reagent.get_json()["item"]
@@ -512,3 +519,171 @@ def test_service_features_converts_to_value_objects(client):
     assert feature.get_feature_start() == 1
     assert feature.get_feature_end() == 6
     assert feature.get_feature_size() == 5
+
+
+# ---------------------------------------------------------------------
+# Vector assembly preview
+# ---------------------------------------------------------------------
+
+_LOXP = "ATAACTTCGTATAGCATACATTATACGAAGTTAT"
+
+
+def _create_vector_with_sites(client, sequence_text: str, five_prime: str, three_prime: str) -> dict:
+    """Create a reagent with a DNA sequence and the two cloning site features."""
+    reagent = _create_reagent(client)
+    sequence = _create_sequence(client, reagent["id"], sequence=sequence_text)
+    _create_feature(client, sequence["id"], type="5' Cloning Site", name=five_prime, start=1, end=6)
+    _create_feature(client, sequence["id"], type="3' Cloning Site", name=three_prime, start=7, end=12)
+    return reagent
+
+
+def _create_insert(client, sequence_text: str) -> dict:
+    """Create a reagent holding an insert DNA sequence."""
+    reagent = _create_reagent(client, name="Insert")
+    _create_sequence(client, reagent["id"], sequence=sequence_text)
+    return reagent
+
+
+def test_assembly_inputs_reports_stored_sites_and_linkers(client):
+    """Assembly inputs come from the DNA sequence and the site and linker features."""
+    vector = _create_vector_with_sites(client, "AAAAGAATTCCCCCGGATCCAAAA", "EcoRI", "BamHI")
+    sequence_id = client.get(f"/api/reagents/{vector['id']}/sequences").get_json()["items"][0]["id"]
+    _create_feature(client, sequence_id, type="5' Linker", name="GGGG")
+    _create_feature(client, sequence_id, type="3' Linker", name="CCCC")
+
+    response = client.get(f"/api/reagents/{vector['id']}/assembly-inputs")
+    assert response.status_code == 200
+    item = response.get_json()["item"]
+    assert item["sequence"] == "AAAAGAATTCCCCCGGATCCAAAA"
+    assert item["five_prime_site"] == "EcoRI"
+    assert item["three_prime_site"] == "BamHI"
+    assert item["five_prime_linker"] == "GGGG"
+    assert item["three_prime_linker"] == "CCCC"
+
+
+def test_assembly_inputs_requires_a_dna_sequence(client):
+    """A reagent without a DNA sequence cannot supply assembly inputs."""
+    reagent = _create_reagent(client)
+
+    response = client.get(f"/api/reagents/{reagent['id']}/assembly-inputs")
+    assert response.status_code == 400
+
+    assert client.get("/api/reagents/999/assembly-inputs").status_code == 404
+
+
+def test_assembly_inputs_refuses_duplicate_site_types(client):
+    """Two features of the same cloning site type cannot be resolved."""
+    vector = _create_vector_with_sites(client, "AAAAGAATTCCCCCGGATCCAAAA", "EcoRI", "BamHI")
+    sequence_id = client.get(f"/api/reagents/{vector['id']}/sequences").get_json()["items"][0]["id"]
+    _create_feature(client, sequence_id, type="5' Cloning Site", name="HindIII", start=20, end=25)
+
+    response = client.get(f"/api/reagents/{vector['id']}/assembly-inputs")
+    assert response.status_code == 400
+    assert "5' Cloning Site" in response.get_json()["error"]
+
+
+def test_assemble_non_recombinant_vector(client):
+    """Non-recombinant assembly uses the stored sequence and sites."""
+    vector_text = "AAAAGAATTCCCCCGGGGAATTCAAAA"
+    insert_text = "TTTTGAATTCTTTT"
+    vector = _create_vector_with_sites(client, vector_text, "EcoRI", "EcoRI")
+    insert = _create_insert(client, insert_text)
+
+    response = client.post(
+        f"/api/reagents/{vector['id']}/assembly",
+        json={"insert_id": insert["id"], "strategy": "non-recombinant"},
+    )
+    assert response.status_code == 200
+    item = response.get_json()["item"]
+    assert item["strategy"] == "non-recombinant"
+    assert item["sequence"] == SequenceService.construct_non_recombinant_vector(
+        vector_text, insert_text, "EcoRI", "EcoRI"
+    )
+    assert item["length"] == len(item["sequence"])
+
+
+def test_assemble_hybrid_vector_with_overrides(client):
+    """Hybrid assembly accepts explicit site pairs and linker overrides."""
+    vector_text = "AAAAGAATTCCCCCGGATCCAAAA"
+    insert_text = "TTTTGGATCCGGG"
+    vector = _create_vector_with_sites(client, vector_text, "EcoRI", "BamHI")
+    insert = _create_insert(client, insert_text)
+
+    response = client.post(
+        f"/api/reagents/{vector['id']}/assembly",
+        json={
+            "insert_id": insert["id"],
+            "strategy": "hybrid",
+            "five_prime_site": ["EcoRI", "MfeI"],
+            "three_prime_site": "BamHI",
+            "five_prime_linker": "GGGG",
+        },
+    )
+    assert response.status_code == 200
+    item = response.get_json()["item"]
+    assert item["sequence"] == SequenceService.construct_hybrid_vector(
+        vector_text, insert_text, ("EcoRI", "MfeI"), "BamHI", "GGGG", ""
+    )
+    assert item["sequence"].count("GGGG") >= 1
+
+
+def test_assemble_recombination_vector(client):
+    """Recombination assembly uses the LoxP sites of the stored sequences."""
+    parent_text = "AAAA" + _LOXP + "CCCC"
+    insert_parent_text = "GGGG" + _LOXP + "TTTT" + _LOXP + "AAAA"
+    parent = _create_insert(client, parent_text)
+    insert_parent = _create_insert(client, insert_parent_text)
+
+    response = client.post(
+        f"/api/reagents/{parent['id']}/assembly",
+        json={"insert_id": insert_parent["id"], "strategy": "recombination"},
+    )
+    assert response.status_code == 200
+    item = response.get_json()["item"]
+    assert item["sequence"] == SequenceService.construct_recombination_vector(parent_text, insert_parent_text)
+    assert item["sequence"].startswith("AAAA" + _LOXP)
+    assert item["sequence"].endswith(_LOXP + "CCCC")
+
+
+def test_assemble_vector_rejects_invalid_requests(client):
+    """Unknown strategy, bad ids, missing sites, and bad flags return 400."""
+    vector = _create_vector_with_sites(client, "AAAAGAATTCCCCCGGATCCAAAA", "EcoRI", "BamHI")
+    insert = _create_insert(client, "TTTTGGATCCGGG")
+    empty_reagent = _create_reagent(client, name="No sequence")
+
+    unknown_strategy = client.post(
+        f"/api/reagents/{vector['id']}/assembly",
+        json={"insert_id": insert["id"], "strategy": "magic"},
+    )
+    assert unknown_strategy.status_code == 400
+
+    missing_insert = client.post(
+        f"/api/reagents/{vector['id']}/assembly",
+        json={"strategy": "non-recombinant"},
+    )
+    assert missing_insert.status_code == 400
+
+    insert_without_sequence = client.post(
+        f"/api/reagents/{vector['id']}/assembly",
+        json={"insert_id": empty_reagent["id"], "strategy": "non-recombinant"},
+    )
+    assert insert_without_sequence.status_code == 400
+
+    bad_flag = client.post(
+        f"/api/reagents/{vector['id']}/assembly",
+        json={"insert_id": insert["id"], "strategy": "non-recombinant", "reverse_insert": "yes"},
+    )
+    assert bad_flag.status_code == 400
+
+    assert client.post(
+        "/api/reagents/999/assembly",
+        json={"insert_id": insert["id"], "strategy": "non-recombinant"},
+    ).status_code == 404
+
+    no_sites = _create_sequence(client, empty_reagent["id"])
+    assert no_sites["id"] is not None
+    missing_sites = client.post(
+        f"/api/reagents/{empty_reagent['id']}/assembly",
+        json={"insert_id": insert["id"], "strategy": "non-recombinant"},
+    )
+    assert missing_sites.status_code == 400

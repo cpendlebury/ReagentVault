@@ -17,7 +17,7 @@ README.md
 python3 -m pytest -q
 ```
 
-The suite has 254 tests at the time of writing. The test files are:
+The suite has 261 tests at the time of writing. The test files are:
 
 | File | Covers |
 |---|---|
@@ -26,7 +26,7 @@ The suite has 254 tests at the time of writing. The test files are:
 | `test_csrf_and_cli.py` | The CSRF token flow with CSRF enabled, and the `create-user` command. |
 | `test_reagents_api.py` | Reagent types, reagents, nested and standalone chemical records. |
 | `test_locations_api.py` | Containers, wells, preps. |
-| `test_sequences_api.py` | Stored sequences and features: CRUD, normalization, IUPAC validation, cascades, coordinates, feature taxonomy, and computed DNA/RNA/protein properties. |
+| `test_sequences_api.py` | Stored sequences and features: CRUD, normalization, IUPAC validation, cascades, coordinates, feature taxonomy, computed DNA/RNA/protein properties, and assembly previews. |
 | `test_sequence_service.py` | Sequence calculations, reading frames and splice ORFs, restriction output, vector construction, export content; regression and Biopython cross-checks. |
 
 Most API tests run with CSRF disabled, through `TestingConfig`, so they test

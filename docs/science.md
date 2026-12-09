@@ -244,9 +244,9 @@ Cloning sites and linkers are stored as features with their own types.
 - Ambiguous codons translate to X; the residue they could encode is not
   inferred, and an ambiguous codon can hide a stop codon.
 - The stored sequence API exposes GC, mass, Tm, reverse complement, uridine
-  content, and peptide mass for sequences saved against a reagent. Assembly,
-  restriction, export, and mapping calculations are still callable only from
-  Python.
+  content, and peptide mass for sequences saved against a reagent, and a vector
+  assembly preview driven by stored sites and linkers. Restriction, export, and
+  mapping calculations are still callable only from Python.
 - Sequences are stored in the `sequence` table, one record per reagent, type,
   and role. The legacy `Sequences_tbl` is not migrated yet; no legacy data is
   available.
@@ -330,6 +330,15 @@ From the checklist in the formal plan, section 13:
   parameters and temperature, so it is recorded here and not implemented.
 
 ## Change log
+
+- **Assembly preview from stored inputs (added, not legacy).** `SequenceStoreService`
+  reads a vector's DNA sequence and its 5'/3' cloning site and linker features
+  and calls the pure construction routines: LoxP recombination, non-recombinant
+  (with the reverse insert flag), and hybrid. Explicit site pairs and linkers in
+  the request override the stored values, so the legacy pairing rules do not
+  have to be guessed. The result is returned as a preview and is not persisted.
+  A site or linker type stored more than once is refused, because assembly
+  cannot choose between the values.
 
 - **Stored sequence features (added, not legacy).** The `sequence_feature`
   table annotates a stored sequence with the legacy feature fields: taxonomy

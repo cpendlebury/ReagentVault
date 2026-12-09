@@ -6,7 +6,8 @@ the computed properties endpoint, and the features annotated on a sequence.
 Direction of control: request payloads are parsed here and validated by the
 sequence store service; responses are JSON envelopes.
 
-Known gaps: assembly, export, and oligo endpoints are not added yet.
+Known gaps: export and oligo endpoints are not added yet. The assembly
+endpoint previews a construction and does not persist the result.
 """
 
 from flask import jsonify, request
@@ -227,3 +228,59 @@ def delete_feature(feature_id: int):
         return jsonify(error=f"Feature {feature_id} not found."), 404
 
     return "", 204
+
+
+# ---------------------------------------------------------------------
+# Vector assembly preview
+# ---------------------------------------------------------------------
+
+
+@api.get("/reagents/<int:reagent_id>/assembly-inputs")
+def get_assembly_inputs(reagent_id: int):
+    """Report the stored assembly inputs of a vector.
+
+    :return: JSON response with the DNA sequence, the 5' and 3' cloning site
+        names, and the 5' and 3' linker sequences; HTTP 404 when the reagent is
+        absent.
+    :failure: HTTP 400 when the reagent has no DNA sequence or a site or
+        linker feature type occurs more than once.
+    """
+    if sequence_store_service.get_reagent(reagent_id) is None:
+        return jsonify(error=f"Reagent {reagent_id} not found."), 404
+
+    try:
+        inputs = sequence_store_service.assembly_inputs(reagent_id)
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+
+    return jsonify(item=inputs), 200
+
+
+@api.post("/reagents/<int:reagent_id>/assembly")
+def assemble_vector(reagent_id: int):
+    """Assemble a vector from stored sequences without persisting the result.
+
+    :return: JSON response with the strategy, parent and insert identifiers,
+        the assembled sequence, and its length; HTTP 200 on success.
+    :failure: HTTP 400 when the request or the stored inputs are invalid,
+        HTTP 404 when the vector reagent is absent.
+    """
+    if sequence_store_service.get_reagent(reagent_id) is None:
+        return jsonify(error=f"Reagent {reagent_id} not found."), 404
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        result = sequence_store_service.assemble_vector(
+            vector_id=reagent_id,
+            insert_id=payload.get("insert_id"),
+            strategy=payload.get("strategy"),
+            five_prime_site=payload.get("five_prime_site"),
+            three_prime_site=payload.get("three_prime_site"),
+            five_prime_linker=payload.get("five_prime_linker"),
+            three_prime_linker=payload.get("three_prime_linker"),
+            reverse_insert=payload.get("reverse_insert", False),
+        )
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+
+    return jsonify(item=result), 200

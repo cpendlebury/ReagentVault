@@ -214,6 +214,17 @@ A calculation that refuses the sequence, for example an ambiguous base in GC,
 mass, or Tm, returns `400` with the reason in `error`. The `X` residue reports
 a peptide mass of `0.0`; other unsupported residues return `400`.
 
+### Assembly preview
+
+These endpoints read the stored sequence, cloning site, and linker features of a vector and run the pure assembly routines. **The assembled sequence is returned and not stored**; saving it as a new sequence is a separate decision.
+
+| Method | Path | Success | Notes |
+|---|---|---|---|
+| GET | `/api/reagents/{id}/assembly-inputs` | `200` | The DNA sequence, 5' and 3' cloning site names, and 5' and 3' linker sequences. `400` if the reagent has no DNA sequence or a site or linker type occurs more than once; `404` if the reagent is absent. |
+| POST | `/api/reagents/{id}/assembly` | `200` | Body: `insert_id` (required, integer), `strategy` (required: `recombination`, `non-recombinant`, or `hybrid`), and optional `five_prime_site`, `three_prime_site`, `five_prime_linker`, `three_prime_linker`, `reverse_insert` (boolean, default `false`). Returns `{"item": {"strategy", "vector_id", "insert_id", "sequence", "length"}}`. `400` when an input is invalid or the construction refuses the molecules; `404` if the vector reagent is absent. |
+
+Site and linker overrides default to the stored features. For `hybrid`, a site is either one enzyme name or a two element array: `[vector side, insert side]` for the 5' site, `[insert side, vector side]` for the 3' site.
+
 ## Containers
 
 Fields: `id`, `type`, `size`, `rows`, `cols`, `num_wells`, `name`,

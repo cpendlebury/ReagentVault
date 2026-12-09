@@ -9,9 +9,10 @@ this service validates input, reads and writes ``Sequence`` rows through the
 SQLAlchemy session, and delegates every calculation to ``SequenceService``,
 which stays pure and database free.
 
-Known gaps: vector assembly, exports, and oligo profiles are not stored yet;
-each arrives in a later change. Feature types are limited to the legacy
-taxonomy. No audit trail is written, and updates replace stored text in place.
+Known gaps: exports and oligo profiles are not stored yet; each arrives in a
+later change. Assembly reads stored inputs and returns a preview, which is not
+persisted. Feature types are limited to the legacy taxonomy. No audit trail is
+written, and updates replace stored text in place.
 """
 
 from datetime import datetime, timezone
@@ -65,6 +66,17 @@ _FEATURE_TYPES = {
     "RNA": RNA_FEATURE_TYPES,
     "PROTEIN": PROTEIN_FEATURE_TYPES,
 }
+
+# Feature types that feed vector assembly. Cloning sites name the enzyme and
+# linkers carry the linker sequence in the feature name.
+_FIVE_PRIME_SITE = "5' Cloning Site"
+_THREE_PRIME_SITE = "3' Cloning Site"
+_FIVE_PRIME_LINKER = "5' Linker"
+_THREE_PRIME_LINKER = "3' Linker"
+
+# Assembly strategies exposed by the service, mapped to the pure construction
+# routines they select.
+_ASSEMBLY_STRATEGIES = ("recombination", "non-recombinant", "hybrid")
 
 
 class SequenceStoreService:
@@ -706,3 +718,169 @@ class SequenceStoreService:
         :return: list of SequenceFeature objects, ordered by start position.
         """
         return [self.to_service_feature(feature) for feature in self.list_features(sequence_id)]
+
+    # ------------------------------------------------------------------
+    # Vector assembly inputs
+    # ------------------------------------------------------------------
+
+    def get_dna_sequence(self, reagent_id: int, role: str = "sequence") -> Sequence:
+        """Fetch the DNA sequence of a reagent by role.
+
+        :param reagent_id: owning reagent identifier.
+        :param role: sequence role, "sequence" by default.
+        :return: the matching Sequence.
+        :failure: raises ValueError when the reagent has no DNA sequence with
+            that role.
+        """
+        record = (
+            db.session.query(Sequence)
+            .filter(
+                Sequence.reagent_id == reagent_id,
+                Sequence.sequence_type == "DNA",
+                Sequence.role == role,
+            )
+            .first()
+        )
+        if record is None:
+            raise ValueError(f"Reagent {reagent_id} has no DNA sequence with role '{role}'.")
+        return record
+
+    def _single_feature_value(self, sequence_id: int, feature_type: str):
+        """Return the value of a feature type that must occur at most once.
+
+        :param sequence_id: owning sequence identifier.
+        :param feature_type: canonical feature type to look for.
+        :return: the feature name, or None when the feature is absent.
+        :failure: raises ValueError when the type occurs more than once, since
+            assembly cannot choose between the values.
+        """
+        matches = [feature for feature in self.list_features(sequence_id) if feature.feature_type == feature_type]
+        if len(matches) > 1:
+            raise ValueError(
+                f"Sequence {sequence_id} has {len(matches)} features of type '{feature_type}'; at most one is allowed."
+            )
+        return matches[0].feature_name if matches else None
+
+    def assembly_inputs(self, reagent_id: int) -> dict:
+        """Collect the stored inputs of a vector assembly.
+
+        The DNA sequence of the reagent supplies the molecule, and its cloning
+        site and linker features supply the enzyme names and linker sequences.
+        A feature type must occur at most once.
+
+        :param reagent_id: reagent whose DNA sequence and features are read.
+        :return: dictionary with the sequence record identifier, the sequence,
+            the 5' and 3' cloning site names (None when absent), and the 5' and
+            3' linker sequences (empty when absent).
+        :failure: raises ValueError when the reagent has no DNA sequence or a
+            cloning site or linker type occurs more than once.
+        """
+        record = self.get_dna_sequence(reagent_id)
+        return {
+            "reagent_id": reagent_id,
+            "sequence_id": record.id,
+            "sequence": record.sequence,
+            "five_prime_site": self._single_feature_value(record.id, _FIVE_PRIME_SITE),
+            "three_prime_site": self._single_feature_value(record.id, _THREE_PRIME_SITE),
+            "five_prime_linker": self._single_feature_value(record.id, _FIVE_PRIME_LINKER) or "",
+            "three_prime_linker": self._single_feature_value(record.id, _THREE_PRIME_LINKER) or "",
+        }
+
+    @staticmethod
+    def _site_argument(value):
+        """Normalize a cloning site argument from stored data or a request.
+
+        :param value: enzyme name, or a two element list or tuple of enzyme
+            names for a hybrid site.
+        :return: the enzyme name string, or a tuple of two enzyme names.
+        :failure: raises ValueError for an empty value or a malformed pair.
+        """
+        if isinstance(value, (list, tuple)):
+            if len(value) != 2 or not all(str(part or "").strip() for part in value):
+                raise ValueError("A hybrid cloning site must be a pair of enzyme names.")
+            return tuple(str(part).strip() for part in value)
+
+        cleaned = str(value or "").strip()
+        if not cleaned:
+            raise ValueError("Cloning site name must not be blank.")
+        return cleaned
+
+    def assemble_vector(
+        self,
+        vector_id: int,
+        insert_id: int,
+        strategy,
+        five_prime_site=None,
+        three_prime_site=None,
+        five_prime_linker=None,
+        three_prime_linker=None,
+        reverse_insert=False,
+    ) -> dict:
+        """Assemble a vector from two stored reagents without persisting it.
+
+        The vector's stored DNA sequence, cloning sites, and linkers are the
+        defaults. Explicit site and linker arguments override them. For the
+        hybrid strategy a site may be a two element pair (vector side, insert
+        side) for the 5' site or (insert side, vector side) for the 3' site.
+
+        :param vector_id: reagent identifier of the parent vector.
+        :param insert_id: reagent identifier of the insert.
+        :param strategy: "recombination", "non-recombinant", or "hybrid".
+        :param five_prime_site: optional 5' site override, a name or a pair.
+        :param three_prime_site: optional 3' site override, a name or a pair.
+        :param five_prime_linker: optional 5' linker override.
+        :param three_prime_linker: optional 3' linker override.
+        :param reverse_insert: reverse complement the insert, non-recombinant
+            strategy only.
+        :return: dictionary with the strategy, the parent and insert
+            identifiers, the assembled sequence, and its length.
+        :failure: raises ValueError when the strategy is unknown, a reagent
+            lacks a DNA sequence, a required site is missing, the insert flag
+            is not a boolean, or the construction refuses the molecules.
+        """
+        if isinstance(insert_id, bool) or not isinstance(insert_id, int):
+            raise ValueError("Insert id must be an integer.")
+        cleaned_strategy = str(strategy or "").strip().lower()
+        if cleaned_strategy not in _ASSEMBLY_STRATEGIES:
+            raise ValueError("Assembly strategy must be one of recombination, non-recombinant, or hybrid.")
+        if not isinstance(reverse_insert, bool):
+            raise ValueError("reverse_insert must be true or false.")
+
+        vector = self.assembly_inputs(vector_id)
+        insert = self.get_dna_sequence(insert_id)
+
+        if cleaned_strategy == "recombination":
+            assembled = SequenceService.construct_recombination_vector(vector["sequence"], insert.sequence)
+        elif cleaned_strategy == "non-recombinant":
+            five = self._site_argument(five_prime_site or vector["five_prime_site"])
+            three = self._site_argument(three_prime_site or vector["three_prime_site"])
+            assembled = SequenceService.construct_non_recombinant_vector(
+                vector["sequence"],
+                insert.sequence,
+                five,
+                three,
+                reverse_insert,
+            )
+        else:
+            five = self._site_argument(five_prime_site if five_prime_site is not None else vector["five_prime_site"])
+            three = self._site_argument(
+                three_prime_site if three_prime_site is not None else vector["three_prime_site"]
+            )
+            five_linker = five_prime_linker if five_prime_linker is not None else vector["five_prime_linker"]
+            three_linker = three_prime_linker if three_prime_linker is not None else vector["three_prime_linker"]
+            assembled = SequenceService.construct_hybrid_vector(
+                vector["sequence"],
+                insert.sequence,
+                five,
+                three,
+                str(five_linker or "").strip(),
+                str(three_linker or "").strip(),
+            )
+
+        return {
+            "strategy": cleaned_strategy,
+            "vector_id": vector_id,
+            "insert_id": insert_id,
+            "sequence": assembled,
+            "length": len(assembled),
+        }
