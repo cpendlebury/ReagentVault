@@ -107,6 +107,15 @@ long, typed, and annotated. Derived sequence values are computed on demand by
 `SequenceService` rather than stored. The API exposes it as `properties`. There is no
 type-specific schema yet; see `docs/science.md` for the planned typed reagents.
 
+## Database migrations
+
+The schema is versioned with Alembic. `migrations/env.py` binds Alembic to the
+Flask configuration and the model metadata, and enables SQLite batch mode for
+table alterations. Revision `2e376a87e794` is the baseline that matches the
+schema before migrations were introduced. A new change is generated with
+`alembic revision --autogenerate`, reviewed, and applied with
+`alembic upgrade head`; see `docs/configuration.md`.
+
 ## Security layers
 
 | Concern | Where |

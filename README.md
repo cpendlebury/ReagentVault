@@ -33,7 +33,7 @@ is sound.
 | Oligo profiles, sequencing primer map, oligo map | Done: profile CRUD, primer map text, and the oligo map PDF from stored data |
 | Vector map drawing | Circle, marker, arcs, labels, and legend ported; `drawMap2` is an unused prototype and is not ported |
 | Docker and deployment | Not started |
-| Frontend | In progress: Jinja + HTMX + Alpine on Pico.css; shell, login, browsing, paginated lists, reagent, reagent type, container, well, prep, sequence, feature, and oligo forms, restriction, assembly, reading frame, vector map, primer map, and oligo map views, and ADMIN-gated user administration |
+| Frontend | In progress: Jinja + HTMX + Alpine on Pico.css; shell, login, browsing, paginated lists, reagent, reagent type, chemical, container, well, prep, sequence, feature, and oligo forms, restriction, assembly, reading frame, vector map, primer map, and oligo map views, and ADMIN-gated user administration |
 
 The full checklist of scientific ports is section 13 of the formal plan.
 
@@ -42,7 +42,7 @@ The full checklist of scientific ports is section 13 of the formal plan.
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
-flask --app app init-db
+alembic upgrade head
 flask --app app create-user you@example.com
 flask --app app run --port 5001
 curl -i http://127.0.0.1:5001/api/health
@@ -60,7 +60,7 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 339 tests and all pass.
+The suite has 337 tests and all pass.
 
 ## Documentation
 

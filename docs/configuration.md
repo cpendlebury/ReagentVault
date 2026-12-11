@@ -41,16 +41,38 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 Keep the output out of version control. Pass it through the environment, for
 example in a systemd unit or a `.env` file that is never committed.
 
-## Creating the database
+## Creating and upgrading the database
 
 ```bash
-flask --app app init-db
+alembic upgrade head
 ```
 
-This runs `db.create_all()` against the configured database. It creates
-tables that do not exist and does not alter existing ones. There is no
-migration tool yet, so a schema change requires deleting the database file and
-running `init-db` again, which loses data.
+This applies the migrations in `migrations/versions/` to the configured
+database, creating it when absent. Run it from the repository root: it reads
+`REAGENTVAULT_DATABASE_URL` through the Flask configuration, exactly as the
+application does.
+
+A database created before migrations were introduced is marked at the baseline
+once and then upgraded:
+
+```bash
+alembic stamp 2e376a87e794   # baseline revision; only for a pre-Alembic database
+alembic upgrade head
+```
+
+`flask --app app init-db` still runs `db.create_all()` and is handy for a
+throwaway database, but it bypasses migration bookkeeping. Do not mix it with
+Alembic on the same file.
+
+To change the schema, add a revision, review it (SQLite table alterations must
+go through batch mode, which `migrations/env.py` enables), and apply it:
+
+```bash
+alembic revision --autogenerate -m "describe the change"
+alembic upgrade head
+```
+
+Never edit a migration that has already been applied to a real database.
 
 ## Running the development server
 
@@ -125,5 +147,6 @@ session key.
 - `.gitignore` lists `app/instance/`, but the Flask instance folder is
   `instance/` at the repository root. The `*.db` rule still excludes the
   database file, so no data is at risk, but the `app/instance/` entry is stale.
-- Changing `SQLALCHEMY_DATABASE_URI` after `init-db` does not migrate data.
+- Changing `REAGENTVAULT_DATABASE_URL` points the application at a different
+  file. Alembic does not copy data between databases.
 - Session cookie flags are not configured. See S4 in `docs/security.md`.

@@ -6,6 +6,8 @@
 app/            application code (see docs/architecture.md)
 tests/          pytest suite
 docs/           this documentation
+migrations/     Alembic revisions and environment
+alembic.ini
 requirements.txt
 LICENSE         GNU GPLv3
 README.md
