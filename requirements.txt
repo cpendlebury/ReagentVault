@@ -1,5 +1,6 @@
 alembic>=1.13,<2.0
 Flask>=3.1,<4.0
+gunicorn>=23,<24
 Flask-SQLAlchemy>=3.1,<4.0
 SQLAlchemy>=2.0,<3.0
 Flask-WTF>=1.2,<2.0

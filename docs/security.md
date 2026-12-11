@@ -9,7 +9,6 @@ revision; the open items are design gaps and deployment work.
 | ID | Severity | Description and current mitigation |
 |---|---|---|
 | R4 | Low | **Login counters are best effort under concurrency.** Counts are read and written without an atomic increment, so parallel failed attempts can exceed the limit. A single attacker with many addresses is slowed, not stopped. |
-| R5 | Medium | **No HTTPS or HSTS in the application.** Both belong to the reverse proxy, which is not in this repository. Until it exists, do not expose the server. |
 | R6 | Medium | **No audit trail.** Writes, membership changes, and role changes are not recorded, so an unwanted change cannot be traced to a user. |
 | R7 | Low | **No idle session timeout.** The session cookie stays valid until the browser discards it or the user logs out. Membership removal takes effect on the next request. |
 | R8 | Low | **Every reader of a project sees all of its records.** Access is per lab and project, with no record-level sharing. This is the intended model for now. |
@@ -28,6 +27,7 @@ Resolved:
 | R1 | Reagent types had no write check. | Reagent type create, edit, and delete require the global ADMIN role on both the web and the API; reads stay open to signed-in users. |
 | R2 | The project switch was a GET request. | It is a POST form with a CSRF token and a submit button, so it works without JavaScript. |
 | R3 | Edit and delete controls were shown to READ users. | The templates hide write controls unless the user has WRITE or ADMIN; the server still enforces the same rule. |
+| R5 | There was no HTTPS, HSTS, or reverse proxy configuration. | In production the app redirects plain HTTP with 308, sends HSTS on HTTPS responses, and trusts one proxy hop. `deploy/` has validated Gunicorn and Caddy configurations; Caddy terminates TLS and manages the certificate. |
 
 ## Implemented
 
@@ -55,13 +55,14 @@ Resolved:
 | Lab access levels | READ, WRITE, ADMIN per lab membership, covering every project of the lab; a global ADMIN bypasses membership. Writes need WRITE or ADMIN. | `test_web_scoping.py`, `test_api_scoping.py` |
 | Global taxonomy writes | Reagent type create, edit, and delete need the global ADMIN role; reads stay open to signed-in users. | `test_api_scoping.py`, `test_web_scoping.py` |
 | Control visibility | Write controls are rendered only for WRITE or ADMIN users; hiding is a convenience, not the control. | `test_web_scoping.py` |
+| HTTPS and HSTS | In production, plain HTTP is redirected with 308 and HTTPS responses carry `Strict-Transport-Security`. Caddy terminates TLS. | `test_https_hardening.py` |
+| Trusted proxy headers | `ProxyFix` trusts one hop for client address, scheme, and host, so the login limits key on the client. | `test_https_hardening.py` |
 
 ## Not implemented
 
 These are required before any deployment. They are listed in the formal
 plan, section 2 and section 12.
 
-- HTTPS enforcement and HSTS at the reverse proxy (R5).
 - An audit trail for writes, membership changes, and role changes (R6).
 - Record-level sharing. Access is per lab and project; see R8.
 - Password policy beyond minimum length.

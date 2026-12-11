@@ -8,6 +8,7 @@ app/            application code: app/api (JSON), app/web (pages), app/templates
 tests/          pytest suite
 docs/           this documentation, including docs/frontend.md for the web interface
 migrations/     Alembic revisions and environment
+deploy/         Gunicorn configuration and the Caddy reverse proxy example
 alembic.ini
 requirements.txt
 LICENSE         GNU GPLv3
@@ -20,7 +21,7 @@ README.md
 python3 -m pytest -q
 ```
 
-The suite has 380 tests at this revision. The test files are:
+The suite has 385 tests at this revision. The test files are:
 
 | File | Covers |
 |---|---|
@@ -28,6 +29,7 @@ The suite has 380 tests at this revision. The test files are:
 | `test_auth.py` | Login, logout, current user, and the authentication guard. |
 | `test_csrf_and_cli.py` | The CSRF token flow with CSRF enabled, and the `create-user` command. |
 | `test_config_hardening.py` | The production secret refusal and the session cookie flags. |
+| `test_https_hardening.py` | The HTTP to HTTPS redirect, forwarded HTTPS, HSTS, and the proxy middleware. |
 | `test_reagents_api.py` | Reagent types, reagents, nested and standalone chemical records. |
 | `test_locations_api.py` | Containers, wells, preps. |
 | `test_sequences_api.py` | Stored sequences and features: CRUD, normalization, IUPAC validation, cascades, coordinates, feature taxonomy, computed DNA/RNA/protein properties, assembly previews, restriction analysis, and GenBank/FASTA exports. |

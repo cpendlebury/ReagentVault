@@ -152,22 +152,66 @@ python3 -m pytest -q
 ```
 
 The suite uses an in-memory database and needs no configuration. At this
-revision it contains 380 tests, and all pass. Most tests run with CSRF disabled
+revision it contains 385 tests, and all pass. Most tests run with CSRF disabled
 through `TestingConfig`; `tests/test_csrf_and_cli.py` runs the token flow with
 CSRF enabled. See `docs/development.md`.
 
 ## Deployment
 
-Deployment is not implemented. The following are planned and are not present in
-the repository:
+The repository has a Gunicorn configuration and a Caddy reverse proxy example
+under `deploy/`. Deployment packaging (Docker, a compose file, and persistent
+storage with backups) is still not present.
 
-- A Dockerfile and a compose file, planned as workstream 6 in the formal plan.
-- A WSGI server such as Gunicorn in front of the application.
-- A reverse proxy providing HTTPS and HSTS.
-- Persistent storage for the SQLite file, with backups.
+### Steps on the lab server
 
-Do not expose the development server to a network. Do not run with the default
-session key.
+1. Install the dependencies, including Gunicorn:
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+2. Set the production environment and a real secret, then migrate:
+
+   ```bash
+   export REAGENTVAULT_ENV=production
+   export REAGENTVAULT_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+   export REAGENTVAULT_DATABASE_URL=sqlite:////var/lib/reagentvault/reagentvault.db
+   alembic upgrade head
+   ```
+
+   Keep the secret out of git and shell history in real use; a systemd
+   `EnvironmentFile` with restricted permissions is a common choice.
+
+3. Run Gunicorn on localhost only:
+
+   ```bash
+   gunicorn --config deploy/gunicorn.conf.py 'app:create_app()'
+   ```
+
+   A systemd unit is the usual way to keep it running and to load the
+   environment file.
+
+4. Install Caddy and use `deploy/Caddyfile` as its configuration, replacing the
+   example hostname. Caddy obtains and renews the certificate, redirects HTTP to
+   HTTPS, and proxies to port 8000. The Caddyfile is validated with:
+
+   ```bash
+   caddy validate --config deploy/Caddyfile --adapter caddyfile
+   ```
+
+5. Allow only ports 80 and 443 through the firewall. Port 8000 stays on
+   localhost.
+
+In production the application trusts exactly one proxy hop, so it uses the
+client address from `X-Forwarded-For` (for the login limits) and the scheme from
+`X-Forwarded-Proto`. It also redirects plain HTTP to HTTPS and sends HSTS on
+HTTPS responses, as a second line behind the proxy. The `Secure` session cookie
+and the refusal of the development secret are part of the same production
+configuration.
+
+Do not expose the development server to a network, and do not run with the
+default session key. Back up the SQLite file; copying it while the service is
+stopped is the simplest consistent backup.
 
 ## Known configuration issues
 

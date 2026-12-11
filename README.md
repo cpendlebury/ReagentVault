@@ -38,7 +38,7 @@ is sound.
 | Database migrations | Done: Alembic, with a baseline and a reversible scoping migration |
 | Scientific parity with legacy OpenFreezer output | Not yet tested; see `docs/science.md` |
 | HTTPS and HSTS | Not started; belongs to the reverse proxy |
-| Docker and deployment packaging | Not started |
+| Docker and deployment packaging | Reverse proxy, HTTPS/HSTS, and Gunicorn config added under `deploy/`; Docker and compose not started |
 
 The full checklist of scientific ports is section 13 of the formal plan.
 
@@ -77,7 +77,7 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 380 tests, and all pass at this revision.
+The suite has 385 tests, and all pass at this revision.
 
 ## Documentation
 

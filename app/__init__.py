@@ -14,9 +14,10 @@
 # layer is configured, and no user registration endpoint exists yet.
 
 import click
-from flask import Flask, g, jsonify, render_template, request, session
+from flask import Flask, g, jsonify, redirect, render_template, request, session
 from flask_wtf import CSRFProtect
 from flask_wtf.csrf import CSRFError
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .api import api
 from .config import DEVELOPMENT_SECRET_KEY, Configuration
@@ -45,6 +46,14 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
             "REAGENTVAULT_SECRET_KEY must be set when REAGENTVAULT_ENV is production."
         )
     app.config["SESSION_COOKIE_SECURE"] = app.config["ENVIRONMENT"] == "production"
+    app.config["PREFERRED_URL_SCHEME"] = "https" if app.config["ENVIRONMENT"] == "production" else "http"
+
+    # Behind the TLS-terminating reverse proxy the client address and the
+    # scheme arrive in X-Forwarded-* headers. One hop is trusted, matching the
+    # single proxy the deployment guide describes. This keeps the login rate
+    # limiter keyed by the client address rather than the proxy's.
+    if app.config["ENVIRONMENT"] == "production":
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     db.init_app(app)
 
@@ -68,6 +77,38 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
 
     csrf = CSRFProtect()
     csrf.init_app(app)
+
+    @app.before_request
+    def enforce_https():
+        """Redirect plain HTTP to HTTPS in production.
+
+        The reverse proxy normally does this first. The application repeats it
+        so a misconfigured proxy cannot serve the lab over plain HTTP. The
+        check uses the forwarded scheme through ProxyFix.
+
+        :return: None when the request is secure or the environment is not
+            production, a permanent redirect to the HTTPS URL otherwise.
+        """
+        if app.config["ENVIRONMENT"] != "production":
+            return None
+        if request.is_secure:
+            return None
+        return redirect(request.url.replace("http://", "https://", 1), code=308)
+
+    @app.after_request
+    def add_security_headers(response):
+        """Add HSTS to HTTPS responses in production.
+
+        :param response: response about to be sent.
+        :return: the response, with Strict-Transport-Security when the
+            environment is production and the request came over HTTPS.
+        """
+        if app.config["ENVIRONMENT"] == "production" and request.is_secure:
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
+        return response
 
     @app.before_request
     def resolve_scope():
