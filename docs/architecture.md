@@ -34,6 +34,7 @@ computation with no database access.
 | `app/config.py` | `Configuration` (production base) and `TestingConfig` (in-memory SQLite, CSRF disabled). |
 | `app/db.py` | The shared `SQLAlchemy()` instance. Models import `db` from here. |
 | `app/scoping.py` | Shared record-to-project resolution used by the API and web scope guards. |
+| `app/login_throttle.py` | Shared login rate limit keys and limiter calls for the API and web login routes. |
 | `app/api/` | Blueprint `api` at `/api`, with one module per resource group. |
 | `app/web/` | Blueprint `web` at `/`, with the login guard, the HTML pages, the write forms for reagents, reagent types, chemicals, containers, wells, preps, sequences, sequence features, and oligo profiles, the restriction, assembly, reading frame, and vector map views, the primer map and oligo map views, and the ADMIN-gated user administration. |
 | `app/templates/` | Jinja templates: the base layout, login, reagent pages, and error pages. |

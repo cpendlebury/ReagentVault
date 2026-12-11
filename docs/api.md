@@ -41,6 +41,7 @@ this document.
 | `400` | Validation failed, a uniqueness or in-use rule was violated, or the CSRF token is missing or invalid. The `error` field describes which. |
 | `401` | No authenticated session. The body is `{"error": "Authentication required."}`, or `{"error": "Not authenticated."}` from `/api/auth/me`. |
 | `403` | Authenticated but no active project, or the access level does not allow the write. The body is `{"error": "..."}`. |
+| `429` | Too many failed login attempts. The body names the wait in seconds. |
 | `404` | Record not found, a record outside the active project, or an unknown route. |
 | `500` (HTML) | Unhandled exception. See defect A3 for inputs known to cause this. |
 
@@ -76,6 +77,9 @@ Body: `{"email": "...", "password": "..."}`
   success. The returned `csrf_token` is for the new session and must be used
   for subsequent writes.
 - `401` with `{"error": "Invalid email or password."}` on failure.
+- `429` with `{"error": "Too many login attempts. Try again in N seconds."}`
+  when the address and account, or the address alone, exceeded the failure
+  limit. The counters are described in `docs/configuration.md`.
 - `400` with `{"error": "CSRF token missing or invalid."}` if the header is
   missing or does not match the session.
 

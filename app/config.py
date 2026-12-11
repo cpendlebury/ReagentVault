@@ -33,6 +33,15 @@ class Configuration:
     #: Enables Flask-WTF CSRF protection for state changing API methods.
     WTF_CSRF_ENABLED = True
 
+    #: Failed logins allowed per client address and account inside the window.
+    LOGIN_RATE_LIMIT = 5
+
+    #: Failed logins allowed per client address inside the window.
+    LOGIN_IP_RATE_LIMIT = 20
+
+    #: Length of the login rate limit window in seconds.
+    LOGIN_RATE_WINDOW = 900
+
 
 class TestingConfig(Configuration):
     """Configuration used by the automated test suite."""

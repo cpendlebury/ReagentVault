@@ -9,7 +9,7 @@ currently broken. Read the "Current defects" section first.
 |---|---|---|
 | S3 | Medium | The development fallback `SECRET_KEY` is used when `REAGENTVAULT_SECRET_KEY` is unset. Sessions signed with it can be forged by anyone who has read this repository. |
 | S4 | Medium | Session cookies have no explicit `Secure`, `HttpOnly`, or `SameSite` settings beyond Flask's defaults. |
-| S5 | Low | No login rate limiting. |
+
 
 Resolved:
 
@@ -18,6 +18,7 @@ Resolved:
 | S1 | CSRF protection blocked every write, including login, because no endpoint issued a token. | `GET /api/auth/csrf` issues a token. Login returns a fresh token for the new session. Writes send it in `X-CSRFToken`. Covered by `tests/test_csrf_and_cli.py`, which runs with CSRF enabled. |
 | S2 | No way to create a user outside the tests. | `flask --app app create-user EMAIL` prompts for the password without echo. |
 | S6 | The JSON API was not project scoped. | The API record guard and list filters enforce the active project and access level; `GET /api/projects` and `POST /api/projects/select` manage the selection. |
+| S5 | No login rate limiting. | Failed logins are counted per address and account, and per address, in a fixed window; blocked attempts get 429 with the wait. Limits are configurable. |
 
 ## Implemented
 
@@ -37,6 +38,7 @@ Resolved:
 | Password hash exposure | `User.to_dict` omits `password_hash`. | `test_auth.py` |
 | Uniform 401 responses | Unauthenticated API requests return JSON 401. | `test_auth.py` |
 | Admin-gated user administration | Web user pages check for the ADMIN role through `UserRole`; other signed-in users get 403. The signed-in account cannot delete itself. | `test_web_users.py` |
+| Login rate limiting | Failed logins are counted per address and account (default 5) and per address (default 20) in a 15 minute window, on both the API and the web form. Blocked attempts get 429 with the wait. A success clears the account counter. | `test_login_rate_limit.py` |
 | Project scoping (web UI and JSON API) | Records belong to a project. The active project comes from the session, and every record route on both surfaces checks that its records belong to it, returning 404 otherwise. | `test_web_scoping.py`, `test_api_scoping.py` |
 | Lab access levels | READ, WRITE, ADMIN per lab membership, covering every project of the lab; a global ADMIN bypasses membership. Writes need WRITE or ADMIN. | `test_web_scoping.py`, `test_api_scoping.py` |
 
@@ -45,7 +47,7 @@ Resolved:
 These are required before any deployment. They are listed in the formal
 plan, section 2 and section 12.
 
-- Rate limiting on login (S5).
+- Shared rate limit storage for multi-process deployments. The counters live in each process, so a restart clears them and workers do not share them.
 - HTTPS enforcement and HSTS at the reverse proxy.
 - Secure cookie settings: `SESSION_COOKIE_SECURE`, `SESSION_COOKIE_HTTPONLY`,
   and `SESSION_COOKIE_SAMESITE` (S4).

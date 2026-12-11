@@ -19,6 +19,7 @@ fetch a new token before its next write.
 from flask import jsonify, request, session
 from flask_wtf.csrf import generate_csrf
 
+from ..login_throttle import login_retry_after, record_login_failure, reset_login_failures
 from ..services import UserService
 from . import api
 
@@ -41,16 +42,24 @@ def login():
 
     :return: JSON response with the authenticated user and a fresh
         ``csrf_token`` for the new session; HTTP 200 on success, HTTP 401 when
-        credentials are invalid.
+        credentials are invalid, HTTP 429 when too many attempts failed.
     """
     payload = request.get_json(silent=True) or {}
+    email = payload.get("email")
+
+    retry_after = login_retry_after(email)
+    if retry_after:
+        return jsonify(error=f"Too many login attempts. Try again in {retry_after} seconds."), 429
+
     user = user_service.authenticate(
-        email=payload.get("email"),
+        email=email,
         password=payload.get("password"),
     )
     if user is None:
+        record_login_failure(email)
         return jsonify(error="Invalid email or password."), 401
 
+    reset_login_failures(email)
     session.clear()
     session["user_id"] = user.id
     return jsonify(user=user.to_dict(), csrf_token=generate_csrf()), 200

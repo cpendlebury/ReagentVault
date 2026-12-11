@@ -13,6 +13,7 @@ does not carry a validated ``next`` destination yet.
 
 from flask import redirect, render_template, request, session, url_for
 
+from ..login_throttle import login_retry_after, record_login_failure, reset_login_failures
 from ..services import UserService
 from . import web
 
@@ -35,14 +36,25 @@ def login():
 def login_submit():
     """Authenticate a login form submission.
 
-    :return: a redirect to the reagent list on success, or the login page with
-        an error message on failure.
+    :return: a redirect to the reagent list on success, the login page with an
+        error message on failure, or HTTP 429 when too many attempts failed.
     """
     email = request.form.get("email", "")
+
+    retry_after = login_retry_after(email)
+    if retry_after:
+        return render_template(
+            "login.html",
+            error=f"Too many login attempts. Try again in {retry_after} seconds.",
+            email=email,
+        ), 429
+
     user = user_service.authenticate(email=email, password=request.form.get("password", ""))
     if user is None:
+        record_login_failure(email)
         return render_template("login.html", error="Invalid email or password.", email=email), 200
 
+    reset_login_failures(email)
     session.clear()
     session["user_id"] = user.id
     return redirect(url_for("web.list_reagents"))

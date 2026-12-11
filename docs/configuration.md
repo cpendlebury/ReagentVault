@@ -28,6 +28,9 @@ variables where noted. Nothing secret is stored in the repository.
 | `SQLALCHEMY_DATABASE_URI` | `REAGENTVAULT_DATABASE_URL` | `sqlite:///reagentvault.db` | A relative SQLite path resolves to the Flask instance folder, which is `instance/` at the repository root. |
 | `SQLALCHEMY_TRACK_MODIFICATIONS` | none | `False` | Change tracking is off. |
 | `WTF_CSRF_ENABLED` | none | `True` | Enables CSRF protection. Disabled in `TestingConfig`. |
+| `LOGIN_RATE_LIMIT` | none | `5` | Failed logins allowed per address and account in the window. |
+| `LOGIN_IP_RATE_LIMIT` | none | `20` | Failed logins allowed per address in the window. |
+| `LOGIN_RATE_WINDOW` | none | `900` | Length of the login rate limit window, in seconds. |
 
 `TestingConfig` uses an in-memory SQLite database and disables CSRF. The test
 suite uses it.
@@ -125,7 +128,7 @@ python3 -m pytest -q
 ```
 
 The suite uses an in-memory database and needs no configuration. At the time
-of writing it contains 356 tests and all pass. Most tests run with CSRF
+of writing it contains 362 tests and all pass. Most tests run with CSRF
 disabled through `TestingConfig`; `tests/test_csrf_and_cli.py` runs the token
 flow with CSRF enabled. See `docs/development.md`.
 
