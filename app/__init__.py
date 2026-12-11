@@ -19,7 +19,7 @@ from flask_wtf import CSRFProtect
 from flask_wtf.csrf import CSRFError
 
 from .api import api
-from .config import Configuration
+from .config import DEVELOPMENT_SECRET_KEY, Configuration
 from .db import db
 from .services import AccessService, UserService
 from .services.login_rate_limiter import LoginRateLimiter
@@ -37,6 +37,14 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
     """
     app = Flask(__name__, instance_relative_config=True)
     app.config.from_object(config_object)
+
+    # In production the session secret must be supplied, and the cookie is
+    # only marked Secure where HTTPS is actually served.
+    if app.config["ENVIRONMENT"] == "production" and app.config["SECRET_KEY"] == DEVELOPMENT_SECRET_KEY:
+        raise RuntimeError(
+            "REAGENTVAULT_SECRET_KEY must be set when REAGENTVAULT_ENV is production."
+        )
+    app.config["SESSION_COOKIE_SECURE"] = app.config["ENVIRONMENT"] == "production"
 
     db.init_app(app)
 

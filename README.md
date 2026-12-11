@@ -25,7 +25,7 @@ is sound.
 | CSRF protection | Done: token from `GET /api/auth/csrf`, sent in `X-CSRFToken` |
 | User creation | Done: `flask --app app create-user EMAIL [--admin]`, plus ADMIN-gated user pages in the web UI |
 | Labs, projects, and membership | Done in the web UI and JSON API: project switcher, per-lab READ/WRITE/ADMIN membership, and project-scoped records on both surfaces |
-| Login rate limiting, HTTPS, secure cookies | Rate limiting done (S5); HTTPS and secure cookies not started |
+| Login rate limiting, HTTPS, secure cookies | Rate limiting and cookie flags done (S5, S4); HTTPS enforcement not started |
 | DNA and RNA calculations (GC, MW, Tm, reverse complement, RNA MW) | Ported with documented conventions; RNA molecular weight matches Biopython exactly. RNA GC, uridine content, reverse complement, an mRNA ORF check, modified residues with a poly(A) tail and a caller-supplied cap, and template linearisation sites are added, not legacy |
 | Translation and peptide mass | Partly ported; parity not yet tested |
 | ORF scanning and frame report, splice ORFs | Ported as pure functions in `SequenceService`; no API routes yet |
@@ -61,7 +61,7 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 364 tests and all pass.
+The suite has 367 tests and all pass.
 
 ## Documentation
 
@@ -82,8 +82,6 @@ These are verified against the running code. None is fixed yet.
    through the wrong reagent or container path (A1, A2).
 2. **Bad input can return `500`.** A missing or non-integer `row_num`, `col`,
    `rows`, or `cols` raises an unhandled `TypeError` (A3).
-3. **Development secret key is the default.** Set `REAGENTVAULT_SECRET_KEY`
-   before any non-development use (S3).
 
 Details and the remaining defects are in `docs/api.md` and `docs/security.md`.
 

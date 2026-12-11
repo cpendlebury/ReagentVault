@@ -7,8 +7,7 @@ currently broken. Read the "Current defects" section first.
 
 | ID | Severity | Description |
 |---|---|---|
-| S3 | Medium | The development fallback `SECRET_KEY` is used when `REAGENTVAULT_SECRET_KEY` is unset. Sessions signed with it can be forged by anyone who has read this repository. |
-| S4 | Medium | Session cookies have no explicit `Secure`, `HttpOnly`, or `SameSite` settings beyond Flask's defaults. |
+
 
 
 Resolved:
@@ -19,6 +18,8 @@ Resolved:
 | S2 | No way to create a user outside the tests. | `flask --app app create-user EMAIL` prompts for the password without echo. |
 | S6 | The JSON API was not project scoped. | The API record guard and list filters enforce the active project and access level; `GET /api/projects` and `POST /api/projects/select` manage the selection. |
 | S5 | No login rate limiting. | Failed logins are counted per address and account, and per address, in a fixed window; blocked attempts get 429 with the wait. Limits are configurable. |
+| S3 | The development fallback secret was used whenever the environment variable was unset. | The factory refuses the fallback when `REAGENTVAULT_ENV` is production; development keeps it for localhost. |
+| S4 | Session cookies had no explicit flags. | `HttpOnly` and `SameSite=Lax` are set, and `Secure` is set in production. |
 
 ## Implemented
 
@@ -40,6 +41,8 @@ Resolved:
 | Admin-gated user administration | Web user pages check for the ADMIN role through `UserRole`; other signed-in users get 403. The signed-in account cannot delete itself. | `test_web_users.py` |
 | Login rate limiting | Failed logins are counted per address and account (default 5) and per address (default 20) in a 15 minute window, on both the API and the web form. Blocked attempts get 429 with the wait. A success clears the account counter. | `test_login_rate_limit.py` |
 | MSDS URL scheme | Chemical URLs are stored only as absolute http or https URLs, and the template renders a link only for that scheme, so a stored value cannot become a `javascript:` link. | `test_reagents_api.py`, `test_web_ui.py` |
+| Production secret guard | The application factory raises when `REAGENTVAULT_ENV` is production and the secret is still the development fallback. | `test_config_hardening.py` |
+| Session cookie flags | `SESSION_COOKIE_HTTPONLY` and `SESSION_COOKIE_SAMESITE=Lax` always, `SESSION_COOKIE_SECURE` in production. | `test_config_hardening.py` |
 | Project scoping (web UI and JSON API) | Records belong to a project. The active project comes from the session, and every record route on both surfaces checks that its records belong to it, returning 404 otherwise. | `test_web_scoping.py`, `test_api_scoping.py` |
 | Lab access levels | READ, WRITE, ADMIN per lab membership, covering every project of the lab; a global ADMIN bypasses membership. Writes need WRITE or ADMIN. | `test_web_scoping.py`, `test_api_scoping.py` |
 
@@ -50,10 +53,6 @@ plan, section 2 and section 12.
 
 - Shared rate limit storage for multi-process deployments. The counters live in each process, so a restart clears them and workers do not share them.
 - HTTPS enforcement and HSTS at the reverse proxy.
-- Secure cookie settings: `SESSION_COOKIE_SECURE`, `SESSION_COOKIE_HTTPONLY`,
-  and `SESSION_COOKIE_SAMESITE` (S4).
-- Removing the development secret fallback (S3). The application should refuse
-  to start without `REAGENTVAULT_SECRET_KEY` outside development.
 - Audit trail for membership and access changes.
 - Lab-level roles and per-record sharing. Membership is per project with READ,
   WRITE, and ADMIN; there is no lab-level role, and a record is visible to the
@@ -94,5 +93,5 @@ ReagentVault does not reproduce them, for the reasons given:
 - `.gitignore` excludes `.env`, instance databases, and caches.
 - A search of the full git history found no database password, private key,
   or API key. The one credential-like literal is the development fallback
-  session secret in `app/config.py` (defect S3). It is a placeholder, not a
-  real secret, but it must be removed when S3 is fixed.
+  session secret in `app/config.py`. It is a placeholder for localhost only,
+  and the factory refuses it in production.

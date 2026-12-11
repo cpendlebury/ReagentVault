@@ -8,19 +8,31 @@ enter version control.
 Direction of control: values are read once, when the application is built.
 
 Known gaps: only a base configuration class exists; no per-environment
-subclasses (Development, Production) are defined yet.
+subclasses (Development, Production) are defined yet. The environment is a
+plain string setting, and anything other than "production" is treated as
+development for the security defaults.
 """
 
 import os
+
+#: Session secret used when none is configured. The application factory
+#: refuses it when the environment is production, so it is safe only for a
+#: local development instance.
+DEVELOPMENT_SECRET_KEY = "dev-only-insecure-key-change-me"
 
 
 class Configuration:
     """Base configuration applied to every ReagentVault environment."""
 
+    #: Deployment environment: "development" (default), "testing", or
+    #: "production". Production turns on secure cookies and refuses the
+    #: development secret.
+    ENVIRONMENT = os.environ.get("REAGENTVAULT_ENV", "development")
+
     #: Secret used to sign sessions and CSRF tokens. Supplied via the
-    #: ``REAGENTVAULT_SECRET_KEY`` environment variable; a development-only
-    #: fallback is present and must never be used outside local development.
-    SECRET_KEY = os.environ.get("REAGENTVAULT_SECRET_KEY", "dev-only-insecure-key-change-me")
+    #: ``REAGENTVAULT_SECRET_KEY`` environment variable; the development
+    #: fallback must never be used outside local development.
+    SECRET_KEY = os.environ.get("REAGENTVAULT_SECRET_KEY", DEVELOPMENT_SECRET_KEY)
 
     #: SQLAlchemy database URI. Defaults to a SQLite database file inside the
     #: Flask instance folder; overridden via ``REAGENTVAULT_DATABASE_URL``.
@@ -32,6 +44,11 @@ class Configuration:
 
     #: Enables Flask-WTF CSRF protection for state changing API methods.
     WTF_CSRF_ENABLED = True
+
+    #: Session cookie hardening. The Secure flag is turned on by the factory
+    #: for the production environment, where the site is served over HTTPS.
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
 
     #: Failed logins allowed per client address and account inside the window.
     LOGIN_RATE_LIMIT = 5
@@ -45,6 +62,10 @@ class Configuration:
 
 class TestingConfig(Configuration):
     """Configuration used by the automated test suite."""
+
+    #: The suite runs as its own environment, so an inherited production
+    #: setting cannot make the factory refuse the test secret.
+    ENVIRONMENT = "testing"
 
     #: In-memory SQLite database keeps tests isolated from any real data.
     SQLALCHEMY_DATABASE_URI = "sqlite://"
