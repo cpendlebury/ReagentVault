@@ -134,10 +134,18 @@ def test_reagent_list_and_filters(client):
 
 
 def test_reagent_detail_shows_related_records(client):
-    """The detail page shows the reagent, its chemical, and its sequence."""
+    """The detail page shows the reagent, its chemical, sequence, and prep location."""
     reagent = _seed_reagent()
     ReagentService().create_chemical(reagent.id, "DMSO")
     SequenceStoreService().create_sequence(reagent.id, "ATGCGC", "DNA", "sequence")
+    container = LocationService().create_container("Plate", name="Box", project_id=reagent.project_id)
+    well = LocationService().create_well(container.id, 1, 1)
+    LocationService().create_prep(
+        "stock",
+        reagent_id=reagent.id,
+        well_id=well.id,
+        project_id=reagent.project_id,
+    )
     _login(client)
 
     page = client.get(f"/reagents/{reagent.id}")
@@ -146,6 +154,7 @@ def test_reagent_detail_shows_related_records(client):
     assert b"DMSO" in page.data
     assert b"DNA" in page.data
     assert b"No sequences stored." not in page.data
+    assert b"Box / A1" in page.data
 
 
 def test_html_output_is_escaped(client):

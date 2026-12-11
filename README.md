@@ -8,7 +8,7 @@ reagent-centric rewrite that reuses OpenFreezer's domain logic where that logic
 is sound.
 
 - **Stack:** Python 3.13, Flask 3, SQLite, Biopython 1.88.
-- **Interface:** JSON API under `/api`. No web frontend yet.
+- **Interface:** JSON API under `/api` and a server-rendered web UI (Jinja, HTMX, Alpine.js, Pico.css).
 - **License:** GNU General Public License v3.0. See `LICENSE`.
 - **Status:** Early implementation. **Not deployable.** The API can be used
   for reagent, location, and authentication operations, but deployment

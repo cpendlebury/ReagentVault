@@ -62,10 +62,6 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
     app.register_blueprint(api)
     app.register_blueprint(web)
 
-    from flask_wtf import CSRFProtect
-
-    from flask_wtf import CSRFProtect
-
     csrf = CSRFProtect()
     csrf.init_app(app)
 

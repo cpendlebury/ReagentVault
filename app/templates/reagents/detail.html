@@ -133,7 +133,11 @@
     <tr>
       <td>{{ prep.id }}</td>
       <td>{{ prep.name }}</td>
-      <td>{{ prep.well_id if prep.well_id is not none else "—" }}</td>
+      <td>
+        {% if prep.well %}
+        {{ prep.well.container.name or "Container " ~ prep.well.container.id }} / {{ prep.well.row_char }}{{ prep.well.col }}
+        {% else %}—{% endif %}
+      </td>
       <td>{{ prep.status }}</td>
     </tr>
     {% endfor %}
