@@ -16,6 +16,7 @@ from flask import abort, flash, redirect, render_template, request, session, url
 
 from ..services import UserService
 from . import web
+from .pagination import pagination_for
 
 user_service = UserService()
 
@@ -71,7 +72,12 @@ def list_users():
 
     :return: the list page.
     """
-    return render_template("users/list.html", users=user_service.list_users()), 200
+    pagination = pagination_for(user_service.count_users())
+    return render_template(
+        "users/list.html",
+        users=user_service.list_users(limit=pagination["per_page"], offset=pagination["offset"]),
+        pagination=pagination,
+    ), 200
 
 
 @web.get("/users/new")

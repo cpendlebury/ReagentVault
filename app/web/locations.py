@@ -22,6 +22,7 @@ from flask import abort, flash, redirect, render_template, request, url_for
 from ..services import LocationService, ReagentService
 from . import web
 from .forms import parse_int, parse_properties
+from .pagination import pagination_for
 
 location_service = LocationService()
 reagent_service = ReagentService()
@@ -82,7 +83,12 @@ def list_containers():
 
     :return: the list page.
     """
-    return render_template("containers/list.html", containers=location_service.list_containers()), 200
+    pagination = pagination_for(location_service.count_containers())
+    return render_template(
+        "containers/list.html",
+        containers=location_service.list_containers(limit=pagination["per_page"], offset=pagination["offset"]),
+        pagination=pagination,
+    ), 200
 
 
 @web.get("/containers/new")
@@ -326,11 +332,13 @@ def list_preps():
         for well in location_service.list_wells(container_id=container.id):
             well_labels[well.id] = f"{container.name or container.id} / {well.row_char}{well.col}"
 
+    pagination = pagination_for(location_service.count_preps())
     return render_template(
         "preps/list.html",
-        preps=location_service.list_preps(),
+        preps=location_service.list_preps(limit=pagination["per_page"], offset=pagination["offset"]),
         reagents={reagent.id: reagent.name for reagent in reagent_service.list_reagents()},
         wells=well_labels,
+        pagination=pagination,
     ), 200
 
 

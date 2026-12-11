@@ -14,6 +14,7 @@ from flask import Response, abort, flash, redirect, render_template, request, ur
 
 from ..services import OligoService
 from . import web
+from .pagination import pagination_for
 
 oligo_service = OligoService()
 
@@ -55,7 +56,12 @@ def list_oligos():
 
     :return: the list page.
     """
-    return render_template("oligos/list.html", oligos=oligo_service.list_oligos()), 200
+    pagination = pagination_for(oligo_service.count_oligos())
+    return render_template(
+        "oligos/list.html",
+        oligos=oligo_service.list_oligos(limit=pagination["per_page"], offset=pagination["offset"]),
+        pagination=pagination,
+    ), 200
 
 
 @web.get("/reagents/<int:reagent_id>/oligo/new")

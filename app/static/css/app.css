@@ -89,6 +89,25 @@ table th {
   padding-block: 0.4rem;
 }
 
+.pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-block: 1rem;
+}
+
+.pager-links {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pager a[role="button"] {
+  margin: 0;
+  width: auto;
+}
+
 /* Long sequence text wraps instead of forcing the page to scroll sideways. */
 .sequence-text {
   white-space: pre-wrap;

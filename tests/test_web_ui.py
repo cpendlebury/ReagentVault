@@ -424,3 +424,35 @@ def test_location_form_pages_require_login(client):
     """The location pages are behind the login guard."""
     for path in ("/containers", "/containers/new", "/preps", "/preps/new"):
         assert client.get(path).status_code == 302
+
+
+# ---------------------------------------------------------------------
+# Pagination
+# ---------------------------------------------------------------------
+
+
+def test_reagent_list_paginates(client):
+    """The list pages 25 rows at a time, clamps the page, and keeps filters."""
+    for index in range(30):
+        _seed_reagent(name=f"reagent-{index:02d}")
+    _login(client)
+
+    first = client.get("/reagents")
+    assert first.status_code == 200
+    assert b"30 records, page 1 of 2" in first.data
+    assert b"reagent-24" in first.data
+    assert b"reagent-25" not in first.data
+
+    second = client.get("/reagents?page=2")
+    assert b"page 2 of 2" in second.data
+    assert b"reagent-25" in second.data
+    assert b"reagent-29" in second.data
+    assert b"reagent-00" not in second.data
+
+    clamped = client.get("/reagents?page=99")
+    assert b"page 2 of 2" in clamped.data
+
+    filtered = client.get("/reagents?q=reagent-1")
+    assert b"reagent-19" in filtered.data
+    assert b"reagent-20" not in filtered.data
+    assert b'class="pager"' not in filtered.data

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "macros.html" import pager %}
 
 {% block title %}Containers · ReagentVault{% endblock %}
 
@@ -35,4 +36,6 @@
 {% else %}
 <p>No containers yet.</p>
 {% endif %}
+
+{{ pager(pagination) }}
 {% endblock %}

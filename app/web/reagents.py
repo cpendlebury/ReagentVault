@@ -19,6 +19,7 @@ from flask import abort, flash, redirect, render_template, request, url_for
 from ..services import LocationService, OligoService, ReagentService, SequenceStoreService
 from . import web
 from .forms import parse_properties
+from .pagination import pagination_for
 
 reagent_service = ReagentService()
 location_service = LocationService()
@@ -45,12 +46,19 @@ def list_reagents():
     reagent_type_id = request.args.get("reagent_type_id", type=int)
     query = request.args.get("q", "")
 
+    pagination = pagination_for(reagent_service.count_reagents(reagent_type_id=reagent_type_id, query=query or None))
     return render_template(
         "reagents/list.html",
-        reagents=reagent_service.list_reagents(reagent_type_id=reagent_type_id, query=query or None),
+        reagents=reagent_service.list_reagents(
+            reagent_type_id=reagent_type_id,
+            query=query or None,
+            limit=pagination["per_page"],
+            offset=pagination["offset"],
+        ),
         reagent_types=reagent_service.list_reagent_types(),
         selected_type=reagent_type_id,
         query=query,
+        pagination=pagination,
     ), 200
 
 

@@ -190,19 +190,52 @@ class ReagentService:
         db.session.refresh(reagent)
         return reagent
 
-    def list_reagents(self, reagent_type_id: int | None = None, query: str | None = None) -> list:
-        """List reagents, optionally filtered by type or free text.
+    @staticmethod
+    def _reagent_query(reagent_type_id: int | None = None, query: str | None = None):
+        """Build the reagent query shared by list and count.
 
         :param reagent_type_id: optional reagent type filter.
         :param query: optional case-insensitive substring filter on the name.
-        :return: list of Reagent objects; empty when nothing matches.
+        :return: the filtered SQLAlchemy query.
         """
         stmt = db.session.query(Reagent)
         if reagent_type_id is not None:
             stmt = stmt.filter(Reagent.reagent_type_id == reagent_type_id)
         if query:
             stmt = stmt.filter(db.func.lower(Reagent.name).like(f"%{query.strip().lower()}%"))
-        return stmt.order_by(Reagent.id).all()
+        return stmt
+
+    def list_reagents(
+        self,
+        reagent_type_id: int | None = None,
+        query: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> list:
+        """List reagents, optionally filtered by type or free text.
+
+        :param reagent_type_id: optional reagent type filter.
+        :param query: optional case-insensitive substring filter on the name.
+        :param limit: optional maximum number of rows.
+        :param offset: optional number of rows to skip.
+        :return: list of Reagent objects ordered by id; empty when nothing
+            matches.
+        """
+        stmt = self._reagent_query(reagent_type_id, query).order_by(Reagent.id)
+        if offset is not None:
+            stmt = stmt.offset(offset)
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        return stmt.all()
+
+    def count_reagents(self, reagent_type_id: int | None = None, query: str | None = None) -> int:
+        """Count reagents matching the list filters.
+
+        :param reagent_type_id: optional reagent type filter.
+        :param query: optional case-insensitive substring filter on the name.
+        :return: number of matching reagents.
+        """
+        return self._reagent_query(reagent_type_id, query).count()
 
     def get_reagent(self, reagent_id: int) -> Reagent | None:
         """Fetch a reagent by its identifier.

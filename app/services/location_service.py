@@ -84,12 +84,26 @@ class LocationService:
         db.session.refresh(container)
         return container
 
-    def list_containers(self) -> list:
-        """List all containers ordered by identifier.
+    def list_containers(self, limit: int | None = None, offset: int | None = None) -> list:
+        """List containers ordered by identifier.
 
+        :param limit: optional maximum number of rows.
+        :param offset: optional number of rows to skip.
         :return: list of Container objects; empty when none are stored.
         """
-        return db.session.query(Container).order_by(Container.id).all()
+        stmt = db.session.query(Container).order_by(Container.id)
+        if offset is not None:
+            stmt = stmt.offset(offset)
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        return stmt.all()
+
+    def count_containers(self) -> int:
+        """Count containers.
+
+        :return: number of stored containers.
+        """
+        return db.session.query(Container).count()
 
     def get_container(self, container_id: int):
         """Fetch a container by its identifier.
@@ -285,19 +299,52 @@ class LocationService:
         db.session.refresh(prep)
         return prep
 
-    def list_preps(self, reagent_id: int | None = None, well_id: int | None = None) -> list:
-        """List prep records, optionally filtered by reagent or well.
+    @staticmethod
+    def _prep_query(reagent_id: int | None = None, well_id: int | None = None):
+        """Build the prep query shared by list and count.
 
         :param reagent_id: optional reagent identifier filter.
         :param well_id: optional well identifier filter.
-        :return: list of Prep objects; empty when nothing matches.
+        :return: the filtered SQLAlchemy query.
         """
         stmt = db.session.query(Prep)
         if reagent_id is not None:
             stmt = stmt.filter(Prep.reagent_id == reagent_id)
         if well_id is not None:
             stmt = stmt.filter(Prep.well_id == well_id)
-        return stmt.order_by(Prep.id).all()
+        return stmt
+
+    def list_preps(
+        self,
+        reagent_id: int | None = None,
+        well_id: int | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> list:
+        """List prep records, optionally filtered by reagent or well.
+
+        :param reagent_id: optional reagent identifier filter.
+        :param well_id: optional well identifier filter.
+        :param limit: optional maximum number of rows.
+        :param offset: optional number of rows to skip.
+        :return: list of Prep objects ordered by id; empty when nothing
+            matches.
+        """
+        stmt = self._prep_query(reagent_id, well_id).order_by(Prep.id)
+        if offset is not None:
+            stmt = stmt.offset(offset)
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        return stmt.all()
+
+    def count_preps(self, reagent_id: int | None = None, well_id: int | None = None) -> int:
+        """Count prep records matching the list filters.
+
+        :param reagent_id: optional reagent identifier filter.
+        :param well_id: optional well identifier filter.
+        :return: number of matching preps.
+        """
+        return self._prep_query(reagent_id, well_id).count()
 
     def get_prep(self, prep_id: int) -> Prep | None:
         """Fetch a prep record by its identifier.

@@ -52,17 +52,46 @@ class OligoService:
         """
         return db.session.get(Oligo, oligo_id)
 
-    def list_oligos(self, protocol: str | None = None) -> list:
-        """List oligo profiles, optionally filtered by protocol.
+    @staticmethod
+    def _oligo_query(protocol: str | None = None):
+        """Build the oligo query shared by list and count.
 
-        :param protocol: optional case-insensitive protocol filter, such as
-            "sequencing".
-        :return: list of Oligo profiles ordered by identifier; empty when none.
+        :param protocol: optional case-insensitive protocol filter.
+        :return: the filtered SQLAlchemy query.
         """
         query = db.session.query(Oligo)
         if protocol:
             query = query.filter(db.func.lower(Oligo.protocol) == protocol.strip().lower())
-        return query.order_by(Oligo.id).all()
+        return query
+
+    def list_oligos(
+        self,
+        protocol: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> list:
+        """List oligo profiles, optionally filtered by protocol.
+
+        :param protocol: optional case-insensitive protocol filter, such as
+            "sequencing".
+        :param limit: optional maximum number of rows.
+        :param offset: optional number of rows to skip.
+        :return: list of Oligo profiles ordered by id; empty when none match.
+        """
+        query = self._oligo_query(protocol).order_by(Oligo.id)
+        if offset is not None:
+            query = query.offset(offset)
+        if limit is not None:
+            query = query.limit(limit)
+        return query.all()
+
+    def count_oligos(self, protocol: str | None = None) -> int:
+        """Count oligo profiles matching the protocol filter.
+
+        :param protocol: optional case-insensitive protocol filter.
+        :return: number of matching profiles.
+        """
+        return self._oligo_query(protocol).count()
 
     def _check_code(self, code, exclude_id: int | None = None) -> str | None:
         """Normalize a display code and check that it is unique.

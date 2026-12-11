@@ -1,0 +1,15 @@
+{% macro pager(pagination) %}
+{% if pagination.pages > 1 %}
+<nav class="pager" aria-label="Pagination">
+  <span>{{ pagination.total }} record{{ "" if pagination.total == 1 else "s" }}, page {{ pagination.page }} of {{ pagination.pages }}</span>
+  <span class="pager-links">
+    {% if pagination.prev_url %}
+    <a role="button" class="secondary outline" href="{{ pagination.prev_url }}">← Previous</a>
+    {% endif %}
+    {% if pagination.next_url %}
+    <a role="button" class="secondary outline" href="{{ pagination.next_url }}">Next →</a>
+    {% endif %}
+  </span>
+</nav>
+{% endif %}
+{% endmacro %}

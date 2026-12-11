@@ -11,8 +11,8 @@ and the route modules render templates from the services.
 Known gaps: the shell, login, browsing, the forms for reagents, reagent types,
 containers, wells, preps, sequences, and sequence features, the restriction,
 assembly, reading frame, and vector map views, the oligo pages, and the
-ADMIN-gated user administration exist. There is no project or lab scoping, and
-no pagination.
+ADMIN-gated user administration exist. The list pages paginate. There is no
+project or lab scoping.
 """
 
 from flask import Blueprint, redirect, request, session, url_for

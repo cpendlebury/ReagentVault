@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "macros.html" import pager %}
 
 {% block title %}Reagents · ReagentVault{% endblock %}
 
@@ -46,4 +47,6 @@
 {% else %}
 <p>No reagents match the filter.</p>
 {% endif %}
+
+{{ pager(pagination) }}
 {% endblock %}

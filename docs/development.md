@@ -17,7 +17,7 @@ README.md
 python3 -m pytest -q
 ```
 
-The suite has 336 tests at the time of writing. The test files are:
+The suite has 337 tests at the time of writing. The test files are:
 
 | File | Covers |
 |---|---|
@@ -28,7 +28,7 @@ The suite has 336 tests at the time of writing. The test files are:
 | `test_locations_api.py` | Containers, wells, preps. |
 | `test_sequences_api.py` | Stored sequences and features: CRUD, normalization, IUPAC validation, cascades, coordinates, feature taxonomy, computed DNA/RNA/protein properties, assembly previews, restriction analysis, and GenBank/FASTA exports. |
 | `test_oligos_api.py` | Oligo profiles, sequencing oligo selection, the primer map text, and the oligo map PDF. |
-| `test_web_ui.py` | Web shell, login guard, login and logout, reagent list filters, reagent detail, reagent, reagent type, container, well, and prep forms, HTML 404, and output escaping. |
+| `test_web_ui.py` | Web shell, login guard, login and logout, reagent list filters and pagination, reagent detail, reagent, reagent type, container, well, and prep forms, HTML 404, and output escaping. |
 | `test_web_sequences.py` | Sequence and feature web pages: forms, validation, detail properties, the feature editor, exports, restriction, assembly, reading frame, and vector map panels, and guards. |
 | `test_web_oligos.py` | Oligo profile web pages, the primer map page, the oligo map PDF, and guards. |
 | `test_web_users.py` | ADMIN-gated user administration: list, create, edit, password reset, delete, self-delete refusal, and 403/404 paths. |
