@@ -427,6 +427,60 @@ def test_location_form_pages_require_login(client):
 
 
 # ---------------------------------------------------------------------
+# Chemical records
+# ---------------------------------------------------------------------
+
+
+def test_chemical_pages(client):
+    """A chemical record is added from the detail page, edited, and deleted."""
+    reagent = _seed_reagent()
+    _login(client)
+
+    added = client.post(
+        f"/reagents/{reagent.id}/chemicals",
+        data={"name": "DMSO", "cas_number": "67-68-5", "hazard_class": "Irritant"},
+    )
+    assert added.status_code == 302
+
+    chemical = ReagentService().list_chemicals(reagent_id=reagent.id)[0]
+    detail = client.get(f"/reagents/{reagent.id}")
+    assert b"DMSO" in detail.data
+
+    edit = client.get(f"/chemicals/{chemical.id}/edit")
+    assert edit.status_code == 200
+    assert b"67-68-5" in edit.data
+
+    updated = client.post(
+        f"/chemicals/{chemical.id}",
+        data={"name": "Dimethyl sulfoxide", "cas_number": "67-68-5", "hazard_class": "Irritant"},
+    )
+    assert updated.status_code == 302
+    assert ReagentService().get_chemical(chemical.id).name == "Dimethyl sulfoxide"
+
+    deleted = client.post(f"/chemicals/{chemical.id}/delete")
+    assert deleted.status_code == 302
+    assert ReagentService().get_chemical(chemical.id) is None
+
+
+def test_chemical_form_validation(client):
+    """A blank chemical name is refused on add and on edit."""
+    reagent = _seed_reagent()
+    chemical = ReagentService().create_chemical(reagent.id, "DMSO")
+    _login(client)
+
+    blank_add = client.post(
+        f"/reagents/{reagent.id}/chemicals",
+        data={"name": "  "},
+        follow_redirects=True,
+    )
+    assert b"must not be blank" in blank_add.data
+
+    blank_edit = client.post(f"/chemicals/{chemical.id}", data={"name": "  "})
+    assert blank_edit.status_code == 200
+    assert b"must not be blank" in blank_edit.data
+
+
+# ---------------------------------------------------------------------
 # Pagination
 # ---------------------------------------------------------------------
 

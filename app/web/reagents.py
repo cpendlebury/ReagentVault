@@ -217,6 +217,123 @@ def delete_reagent(reagent_id: int):
     return redirect(url_for("web.list_reagents"))
 
 
+# ---------------------------------------------------------------------
+# Chemical records of a reagent
+# ---------------------------------------------------------------------
+
+
+def _chemical_form_values() -> dict:
+    """Read the chemical form fields from the request.
+
+    :return: dictionary with the chemical fields as submitted.
+    """
+    return {
+        "name": request.form.get("name", ""),
+        "cas_number": request.form.get("cas_number", ""),
+        "msds_url": request.form.get("msds_url", ""),
+        "hazard_class": request.form.get("hazard_class", ""),
+        "notes": request.form.get("notes", ""),
+    }
+
+
+@web.post("/reagents/<int:reagent_id>/chemicals")
+def create_chemical(reagent_id: int):
+    """Add a chemical safety record from the reagent detail page.
+
+    :return: a redirect to the reagent, with a flash message on success or
+        validation failure.
+    :failure: HTTP 404 when the reagent does not exist.
+    """
+    if reagent_service.get_reagent(reagent_id) is None:
+        abort(404)
+
+    form = _chemical_form_values()
+    try:
+        reagent_service.create_chemical(
+            reagent_id=reagent_id,
+            name=form["name"],
+            cas_number=form["cas_number"] or None,
+            msds_url=form["msds_url"] or None,
+            hazard_class=form["hazard_class"] or None,
+            notes=form["notes"] or None,
+        )
+    except ValueError as error:
+        flash(str(error))
+        return redirect(url_for("web.reagent_detail", reagent_id=reagent_id))
+
+    flash("Chemical record added.")
+    return redirect(url_for("web.reagent_detail", reagent_id=reagent_id))
+
+
+@web.get("/chemicals/<int:chemical_id>/edit")
+def edit_chemical(chemical_id: int):
+    """Render the edit form of one chemical record.
+
+    :return: the filled form page.
+    :failure: HTTP 404 when the chemical does not exist.
+    """
+    chemical = reagent_service.get_chemical(chemical_id)
+    if chemical is None:
+        abort(404)
+
+    form = {
+        "name": chemical.name,
+        "cas_number": chemical.cas_number or "",
+        "msds_url": chemical.msds_url or "",
+        "hazard_class": chemical.hazard_class or "",
+        "notes": chemical.notes or "",
+    }
+    return render_template("chemicals/form.html", chemical=chemical, form=form, error=None), 200
+
+
+@web.post("/chemicals/<int:chemical_id>")
+def update_chemical(chemical_id: int):
+    """Apply the edit form of one chemical record.
+
+    :return: a redirect to the owning reagent on success, or the form with the
+        error.
+    :failure: HTTP 404 when the chemical does not exist.
+    """
+    chemical = reagent_service.get_chemical(chemical_id)
+    if chemical is None:
+        abort(404)
+
+    form = _chemical_form_values()
+    try:
+        reagent_service.update_chemical(
+            chemical_id,
+            updates={
+                "name": form["name"],
+                "cas_number": form["cas_number"] or None,
+                "msds_url": form["msds_url"] or None,
+                "hazard_class": form["hazard_class"] or None,
+                "notes": form["notes"] or None,
+            },
+        )
+    except ValueError as error:
+        return render_template("chemicals/form.html", chemical=chemical, form=form, error=str(error)), 200
+
+    flash("Chemical record updated.")
+    return redirect(url_for("web.reagent_detail", reagent_id=chemical.reagent_id))
+
+
+@web.post("/chemicals/<int:chemical_id>/delete")
+def delete_chemical(chemical_id: int):
+    """Delete a chemical record.
+
+    :return: a redirect to the owning reagent.
+    :failure: HTTP 404 when the chemical does not exist.
+    """
+    chemical = reagent_service.get_chemical(chemical_id)
+    if chemical is None:
+        abort(404)
+
+    reagent_id = chemical.reagent_id
+    reagent_service.delete_chemical(chemical_id)
+    flash("Chemical record deleted.")
+    return redirect(url_for("web.reagent_detail", reagent_id=reagent_id))
+
+
 @web.get("/reagents/<int:reagent_id>")
 def reagent_detail(reagent_id: int):
     """Render the read-only detail page of one reagent.

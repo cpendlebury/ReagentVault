@@ -371,6 +371,36 @@ class ReagentService:
         """
         return db.session.get(Chemical, chemical_id)
 
+    def update_chemical(self, chemical_id: int, updates: dict) -> Chemical | None:
+        """Apply a partial update to a chemical safety record.
+
+        :param chemical_id: identifier of the chemical to update.
+        :param updates: mapping of field names to replacement values; supported
+            keys are name, cas_number, msds_url, hazard_class and notes.
+        :return: updated Chemical or None when the chemical is absent.
+        :failure: raises ValueError when a supplied name is blank or longer
+            than 255 characters.
+        """
+        chemical = self.get_chemical(chemical_id)
+        if chemical is None:
+            return None
+
+        if "name" in updates:
+            clean_name = str(updates["name"] or "").strip()
+            if not clean_name:
+                raise ValueError("Chemical name must not be blank.")
+            if len(clean_name) > 255:
+                raise ValueError("Chemical name must not exceed 255 characters.")
+            chemical.name = clean_name
+
+        for key in ("cas_number", "msds_url", "hazard_class", "notes"):
+            if key in updates:
+                setattr(chemical, key, updates[key])
+
+        db.session.commit()
+        db.session.refresh(chemical)
+        return chemical
+
     def delete_chemical(self, chemical_id: int) -> bool:
         """Delete a chemical safety record.
 

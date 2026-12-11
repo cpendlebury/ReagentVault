@@ -62,7 +62,7 @@
 {% if chemicals %}
 <table>
   <thead>
-    <tr><th scope="col">Name</th><th scope="col">CAS number</th><th scope="col">Hazard class</th><th scope="col">MSDS</th></tr>
+    <tr><th scope="col">Name</th><th scope="col">CAS number</th><th scope="col">Hazard class</th><th scope="col">MSDS</th><th scope="col">Actions</th></tr>
   </thead>
   <tbody>
     {% for chemical in chemicals %}
@@ -71,6 +71,14 @@
       <td>{{ chemical.cas_number or "—" }}</td>
       <td>{{ chemical.hazard_class or "—" }}</td>
       <td>{% if chemical.msds_url %}<a href="{{ chemical.msds_url }}">MSDS</a>{% else %}—{% endif %}</td>
+      <td class="actions">
+        <a href="{{ url_for('web.edit_chemical', chemical_id=chemical.id) }}">Edit</a>
+        <form method="post" action="{{ url_for('web.delete_chemical', chemical_id=chemical.id) }}"
+              x-data @submit="if (!confirm('Delete this chemical record?')) $event.preventDefault()">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="secondary outline">Delete</button>
+        </form>
+      </td>
     </tr>
     {% endfor %}
   </tbody>
@@ -78,6 +86,36 @@
 {% else %}
 <p>No chemical records.</p>
 {% endif %}
+
+<details>
+  <summary>Add a chemical record</summary>
+  <form method="post" action="{{ url_for('web.create_chemical', reagent_id=reagent.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid">
+      <label>
+        Name
+        <input name="name" maxlength="255" required>
+      </label>
+      <label>
+        CAS number
+        <input name="cas_number" maxlength="64">
+      </label>
+      <label>
+        Hazard class
+        <input name="hazard_class" maxlength="64">
+      </label>
+    </div>
+    <label>
+      MSDS URL
+      <input name="msds_url" maxlength="512">
+    </label>
+    <label>
+      Notes
+      <textarea name="notes"></textarea>
+    </label>
+    <button type="submit">Add chemical</button>
+  </form>
+</details>
 
 <h2>Preps</h2>
 {% if preps %}
