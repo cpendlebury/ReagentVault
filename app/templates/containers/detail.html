@@ -34,34 +34,11 @@
 
 <h2>Wells</h2>
 
-{% if wells %}
-<table>
-  <thead>
-    <tr><th scope="col">ID</th><th scope="col">Well</th><th scope="col">Row</th><th scope="col">Column</th><th scope="col">Actions</th></tr>
-  </thead>
-  <tbody>
-    {% for well in wells %}
-    <tr>
-      <td>{{ well.id }}</td>
-      <td>{{ well.row_char }}{{ well.col }}</td>
-      <td>{{ well.row_num }}</td>
-      <td>{{ well.col }}</td>
-      <td class="actions">
-        <form method="post" action="{{ url_for('web.delete_well', container_id=container.id, well_id=well.id) }}"
-              x-data @submit="if (!confirm('Delete this well?')) $event.preventDefault()">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="secondary outline">Delete</button>
-        </form>
-      </td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-{% else %}
-<p>No wells yet.</p>
-{% endif %}
+{% include "containers/_wells.html" %}
 
-<form method="post" action="{{ url_for('web.create_well', container_id=container.id) }}" class="inline-well-form">
+<form method="post" action="{{ url_for('web.create_well', container_id=container.id) }}"
+      hx-post="{{ url_for('web.create_well', container_id=container.id) }}"
+      hx-target="#wells" hx-swap="outerHTML" class="inline-well-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>
     Row

@@ -385,6 +385,45 @@ def test_well_delete_requires_the_owning_container(client):
     assert LocationService().get_well(well.id) is not None
 
 
+def test_well_add_with_htmx_returns_a_fragment(client):
+    """An HTMX well add returns the refreshed table, not the page."""
+    container = LocationService().create_container("Plate", rows=2, cols=2, name="Box")
+    _login(client)
+
+    response = client.post(
+        f"/containers/{container.id}/wells",
+        data={"row_num": "1", "col": "1"},
+        headers={"HX-Request": "true"},
+    )
+    assert response.status_code == 200
+    assert b"<!doctype html>" not in response.data
+    assert b'<section id="wells">' in response.data
+    assert b"A1" in response.data
+    assert len(LocationService().list_wells(container_id=container.id)) == 1
+
+    duplicate = client.post(
+        f"/containers/{container.id}/wells",
+        data={"row_num": "1", "col": "1"},
+        headers={"HX-Request": "true"},
+    )
+    assert b"already exists" in duplicate.data
+
+
+def test_feature_delete_with_htmx_returns_a_fragment(client):
+    """An HTMX feature delete returns the refreshed feature table."""
+    reagent = _seed_reagent()
+    sequence = SequenceStoreService().create_sequence(reagent.id, "ATGCGCATGC", "DNA", "sequence")
+    feature = SequenceStoreService().create_feature(sequence.id, "Promoter", "CMV", 1, 6)
+    _login(client)
+
+    response = client.post(f"/features/{feature.id}/delete", headers={"HX-Request": "true"})
+    assert response.status_code == 200
+    assert b"<!doctype html>" not in response.data
+    assert b'<section id="features">' in response.data
+    assert b"CMV" not in response.data
+    assert SequenceStoreService().get_feature(feature.id) is None
+
+
 def test_container_delete_refused_with_wells(client):
     """A container holding wells is kept and the reason is flashed."""
     container = LocationService().create_container("Plate", name="Box")

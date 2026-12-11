@@ -53,49 +53,7 @@
 {% endif %}
 
 <h2>Features</h2>
-{% if features %}
-<table>
-  <thead>
-    <tr>
-      <th scope="col">Type</th>
-      <th scope="col">Name</th>
-      <th scope="col">Start</th>
-      <th scope="col">End</th>
-      <th scope="col">Direction</th>
-      <th scope="col">Size</th>
-      <th scope="col">Descriptor</th>
-      <th scope="col">Actions</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for feature in features %}
-    <tr>
-      <td>{{ feature.feature_type }}</td>
-      <td>{{ feature.feature_name or "—" }}</td>
-      <td>{{ feature.start }}</td>
-      <td>{{ feature.end }}</td>
-      <td>{{ feature.direction }}</td>
-      <td>{{ feature.to_dict()['size'] }}</td>
-      <td>
-        {% if feature.descriptor_type or feature.descriptor_name %}
-        {{ feature.descriptor_type }}{% if feature.descriptor_name %}: {{ feature.descriptor_name }}{% endif %}
-        {% else %}—{% endif %}
-      </td>
-      <td class="actions">
-        <a href="{{ url_for('web.edit_feature', feature_id=feature.id) }}">Edit</a>
-        <form method="post" action="{{ url_for('web.delete_feature', feature_id=feature.id) }}"
-              x-data @submit="if (!confirm('Delete this feature?')) $event.preventDefault()">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="secondary outline">Delete</button>
-        </form>
-      </td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-{% else %}
-<p>No features.</p>
-{% endif %}
+{% include "sequences/_features.html" %}
 
 {% if feature_types %}
 <h3>Add feature</h3>

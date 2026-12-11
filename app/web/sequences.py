@@ -396,6 +396,13 @@ def delete_feature(feature_id: int):
 
     sequence_id = feature.sequence_id
     sequence_store_service.delete_feature(feature_id)
+
+    if request.headers.get("HX-Request") == "true":
+        return render_template(
+            "sequences/_features.html",
+            features=sequence_store_service.list_features(sequence_id),
+        ), 200
+
     flash("Feature deleted.")
     return redirect(url_for("web.sequence_detail", sequence_id=sequence_id))
 

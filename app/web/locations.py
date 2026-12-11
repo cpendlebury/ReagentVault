@@ -241,13 +241,41 @@ def delete_container(container_id: int):
 # ---------------------------------------------------------------------
 
 
+def _wells_fragment(container_id: int, error=None):
+    """Render the well table for an HTMX action.
+
+    :param container_id: owning container identifier.
+    :param error: validation message to show, or None.
+    :return: the rendered fragment response with HTTP 200.
+    :failure: HTTP 404 when the container does not exist.
+    """
+    container = location_service.get_container(container_id)
+    if container is None:
+        abort(404)
+    return render_template(
+        "containers/_wells.html",
+        container=container,
+        wells=location_service.list_wells(container_id=container_id),
+        error=error,
+    ), 200
+
+
+def _is_htmx() -> bool:
+    """Return True when the request came from HTMX.
+
+    :return: True when the HX-Request header is set to true.
+    """
+    return request.headers.get("HX-Request") == "true"
+
+
 @web.post("/containers/<int:container_id>/wells")
 def create_well(container_id: int):
     """Add a well to a container.
 
-    :return: a redirect back to the container.
-    :failure: HTTP 404 when the container does not exist; a flash message when
-        the coordinates are invalid or already used.
+    An HTMX request receives the refreshed well table, with the error message
+    when the coordinates are invalid. A normal request redirects.
+    :return: a fragment or a redirect back to the container.
+    :failure: HTTP 404 when the container does not exist.
     """
     if location_service.get_container(container_id) is None:
         abort(404)
@@ -258,12 +286,18 @@ def create_well(container_id: int):
             _required_int(request.form.get("row_num"), "Row"),
             _required_int(request.form.get("col"), "Column"),
         )
-    except ValueError as error:
-        flash(str(error))
+    except ValueError as exc:
+        if _is_htmx():
+            return _wells_fragment(container_id, error=str(exc))
+        flash(str(exc))
         return redirect(url_for("web.container_detail", container_id=container_id))
 
     if well is None:
         abort(404)
+
+    if _is_htmx():
+        return _wells_fragment(container_id)
+
     flash(f"Added well {well.row_char}{well.col}.")
     return redirect(url_for("web.container_detail", container_id=container_id))
 
@@ -275,7 +309,7 @@ def delete_well(container_id: int, well_id: int):
     The well must belong to the container in the path, so this route does not
     repeat defect A2.
 
-    :return: a redirect back to the container.
+    :return: a fragment or a redirect back to the container.
     :failure: HTTP 404 when the container or the well does not exist, or the
         well belongs to another container.
     """
@@ -286,6 +320,9 @@ def delete_well(container_id: int, well_id: int):
         abort(404)
 
     location_service.delete_well(well_id)
+    if _is_htmx():
+        return _wells_fragment(container_id)
+
     flash("Well deleted.")
     return redirect(url_for("web.container_detail", container_id=container_id))
 
