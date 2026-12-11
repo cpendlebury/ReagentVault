@@ -1,5 +1,7 @@
 """Tests for the ReagentVault web UI: shell, login, and reagent browsing."""
 
+from urllib.parse import parse_qs, urlparse
+
 import pytest
 
 from app import create_app
@@ -54,7 +56,7 @@ def test_pages_require_login(client):
     for path in ("/", "/reagents", "/reagents/1"):
         response = client.get(path)
         assert response.status_code == 302
-        assert response.headers["Location"].endswith("/login")
+        assert urlparse(response.headers["Location"]).path == "/login"
 
 
 def test_login_and_logout(client):
@@ -68,6 +70,29 @@ def test_login_and_logout(client):
     logout = client.post("/logout")
     assert logout.status_code == 302
     assert client.get("/reagents").status_code == 302
+
+
+def test_login_returns_to_a_safe_next(client):
+    """The guard carries the target and login follows it."""
+    guarded = client.get("/containers")
+    assert guarded.status_code == 302
+    query = parse_qs(urlparse(guarded.headers["Location"]).query)
+    assert query["next"] == ["/containers"]
+
+    form = client.get("/login?next=/containers")
+    assert b'name="next" value="/containers"' in form.data
+
+    response = client.post("/login", data={"email": EMAIL, "password": PASSWORD, "next": "/containers"})
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/containers")
+
+
+def test_login_rejects_an_unsafe_next(client):
+    """Off-site targets fall back to the reagent list."""
+    for target in ("//evil.example", "https://evil.example", "/\\evil.example"):
+        response = client.post("/login", data={"email": EMAIL, "password": PASSWORD, "next": target})
+        assert response.status_code == 302
+        assert response.headers["Location"].endswith("/reagents")
 
 
 def test_login_rejects_bad_credentials(client):

@@ -7,8 +7,9 @@ works for both surfaces.
 Direction of control: form posts arrive here, credentials are checked by
 UserService, and the resulting user identifier is stored in the Flask session.
 
-Known gaps: no login rate limiting (tracked with the API), and the login page
-does not carry a validated ``next`` destination yet.
+Known gaps: no login rate limiting (shared with the API through
+``app.login_throttle``). The ``next`` destination is limited to same-site
+relative paths.
 """
 
 from flask import redirect, render_template, request, session, url_for
@@ -18,6 +19,21 @@ from ..services import UserService
 from . import project_optional, web
 
 user_service = UserService()
+
+
+def _safe_next(value):
+    """Return a same-site relative path, or None.
+
+    Only one leading slash is accepted, so ``//host`` and ``/\\host`` cannot
+    send the browser to another site after login.
+
+    :param value: candidate path from the query string or form.
+    :return: the path when it is safe, otherwise None.
+    """
+    cleaned = str(value or "").strip()
+    if not cleaned.startswith("/") or cleaned.startswith("//") or cleaned.startswith("/\\"):
+        return None
+    return cleaned
 
 
 @web.get("/login")
@@ -30,7 +46,7 @@ def login():
     """
     if session.get("user_id") is not None:
         return redirect(url_for("web.list_reagents"))
-    return render_template("login.html"), 200
+    return render_template("login.html", next_url=_safe_next(request.args.get("next"))), 200
 
 
 @web.post("/login")
@@ -42,6 +58,7 @@ def login_submit():
         error message on failure, or HTTP 429 when too many attempts failed.
     """
     email = request.form.get("email", "")
+    next_url = _safe_next(request.form.get("next"))
 
     retry_after = login_retry_after(email)
     if retry_after:
@@ -59,7 +76,7 @@ def login_submit():
     reset_login_failures(email)
     session.clear()
     session["user_id"] = user.id
-    return redirect(url_for("web.list_reagents"))
+    return redirect(next_url or url_for("web.list_reagents"))
 
 
 @web.post("/logout")

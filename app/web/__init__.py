@@ -46,7 +46,9 @@ def require_login():
     if request.endpoint in _LOGIN_ENDPOINTS:
         return None
     if session.get("user_id") is None:
-        return redirect(url_for("web.login"))
+        # Keep the query string so filters survive the login round trip.
+        target = request.full_path if request.query_string else request.path
+        return redirect(url_for("web.login", next=target))
     return None
 
 

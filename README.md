@@ -61,7 +61,7 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 367 tests and all pass.
+The suite has 369 tests and all pass.
 
 ## Documentation
 
