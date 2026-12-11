@@ -24,7 +24,8 @@ variables where noted. Nothing secret is stored in the repository.
 
 | Setting | Environment variable | Default | Notes |
 |---|---|---|---|
-| `SECRET_KEY` | `REAGENTVAULT_SECRET_KEY` | `dev-only-insecure-key-change-me` | Signs session cookies and CSRF tokens. The default is for development only; see security defect S3. Set a long random value for any real use. |
+| `ENVIRONMENT` | `REAGENTVAULT_ENV` | `development` | `development`, `testing`, or `production`. Production refuses the development secret and sets the `Secure` session cookie flag. |
+| `SECRET_KEY` | `REAGENTVAULT_SECRET_KEY` | `dev-only-insecure-key-change-me` | Signs session cookies and CSRF tokens. The default is for localhost only: with `REAGENTVAULT_ENV=production` the application refuses to start until a real value is set. |
 | `SQLALCHEMY_DATABASE_URI` | `REAGENTVAULT_DATABASE_URL` | `sqlite:///reagentvault.db` | A relative SQLite path resolves to the Flask instance folder, which is `instance/` at the repository root. |
 | `SQLALCHEMY_TRACK_MODIFICATIONS` | none | `False` | Change tracking is off. |
 | `WTF_CSRF_ENABLED` | none | `True` | Enables CSRF protection. Disabled in `TestingConfig`. |
