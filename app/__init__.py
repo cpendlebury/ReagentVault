@@ -171,6 +171,22 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
             reason="The form expired or was missing a security token. Go back, reload the page, and try again.",
         ), 400
 
+    @app.template_filter("http_url")
+    def http_url(value):
+        """Return a value only when it is an absolute http(s) URL.
+
+        The service already refuses other schemes, and this second check keeps
+        a legacy or hand-edited value from becoming a clickable link.
+
+        :param value: stored URL text, or None.
+        :return: the trimmed URL for an http or https scheme, otherwise an
+            empty string.
+        """
+        cleaned = str(value or "").strip()
+        if cleaned.lower().startswith(("http://", "https://")):
+            return cleaned
+        return ""
+
     @app.cli.command("init-db")
     def init_db():
         """Create the database schema for the configured database URI."""

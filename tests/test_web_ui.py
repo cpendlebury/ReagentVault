@@ -466,6 +466,28 @@ def test_chemical_pages(client):
     assert ReagentService().get_chemical(chemical.id) is None
 
 
+def test_msds_url_is_validated_and_never_linked_unsafely(client):
+    """The form refuses a bad scheme, and a stored bad value is not a link."""
+    reagent = _seed_reagent()
+    chemical = ReagentService().create_chemical(reagent.id, "DMSO")
+    _login(client)
+
+    refused = client.post(
+        f"/chemicals/{chemical.id}",
+        data={"name": "DMSO", "msds_url": "javascript:alert(1)"},
+    )
+    assert refused.status_code == 200
+    assert b"absolute http or https" in refused.data
+
+    # Bypass the service to prove the template also guards the link.
+    chemical.msds_url = "javascript:alert(1)"
+    db.session.commit()
+
+    page = client.get(f"/reagents/{reagent.id}")
+    assert b'href="javascript:' not in page.data
+    assert b"javascript:alert(1)" in page.data
+
+
 def test_chemical_form_validation(client):
     """A blank chemical name is refused on add and on edit."""
     reagent = _seed_reagent()

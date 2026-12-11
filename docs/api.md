@@ -137,6 +137,8 @@ Fields: `id`, `name`, `project_id`, `reagent_type_id`, `status`, `description`,
 | POST | `/api/reagents/{id}/chemicals` | `201` | Body: `name` (required, at most 255 characters), `cas_number`, `msds_url`, `hazard_class`, `notes`. `404` if the reagent is absent. |
 | DELETE | `/api/reagents/{id}/chemicals/{chemical_id}` | `204` | Does not check that the chemical belongs to the reagent in the path. See defect A1. |
 
+`msds_url` must be an absolute `http` or `https` URL; any other scheme is refused with `400`, and the web page links only that scheme.
+
 ## Chemical records (standalone)
 
 Fields: `id`, `reagent_id`, `name`, `cas_number`, `msds_url`, `hazard_class`, `notes`.

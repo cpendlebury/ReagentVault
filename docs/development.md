@@ -19,7 +19,7 @@ README.md
 python3 -m pytest -q
 ```
 
-The suite has 362 tests at the time of writing. The test files are:
+The suite has 364 tests at the time of writing. The test files are:
 
 | File | Covers |
 |---|---|

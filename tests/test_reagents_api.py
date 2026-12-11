@@ -239,6 +239,26 @@ def test_create_and_delete_chemical(client):
     assert missing.status_code == 404
 
 
+def test_chemical_msds_url_must_be_http(client):
+    """Only absolute http and https MSDS URLs are stored."""
+    reagent_type = _create_reagent_type(client, name="Vector")
+    reagent = _create_reagent(client, name="pLac2", reagent_type_id=reagent_type["id"])
+
+    for bad_url in ("javascript:alert(1)", "data:text/html,x", "/relative/path"):
+        response = client.post(
+            f"/api/reagents/{reagent['id']}/chemicals",
+            json={"name": "DMSO", "msds_url": bad_url},
+        )
+        assert response.status_code == 400
+
+    good = client.post(
+        f"/api/reagents/{reagent['id']}/chemicals",
+        json={"name": "DMSO", "msds_url": "https://example.org/msds.pdf"},
+    )
+    assert good.status_code == 201
+    assert good.get_json()["item"]["msds_url"] == "https://example.org/msds.pdf"
+
+
 def test_create_chemical_for_unknown_reagent(client):
     """Creating a chemical for an unknown reagent returns 404."""
     response = client.post("/api/reagents/999/chemicals", json={"name": "DMSO"})

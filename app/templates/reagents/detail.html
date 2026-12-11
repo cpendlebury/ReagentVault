@@ -70,7 +70,12 @@
       <td>{{ chemical.name }}</td>
       <td>{{ chemical.cas_number or "—" }}</td>
       <td>{{ chemical.hazard_class or "—" }}</td>
-      <td>{% if chemical.msds_url %}<a href="{{ chemical.msds_url }}">MSDS</a>{% else %}—{% endif %}</td>
+      <td>
+        {% set msds = chemical.msds_url | http_url %}
+        {% if msds %}<a href="{{ msds }}">MSDS</a>
+        {% elif chemical.msds_url %}{{ chemical.msds_url }}
+        {% else %}—{% endif %}
+      </td>
       <td class="actions">
         <a href="{{ url_for('web.edit_chemical', chemical_id=chemical.id) }}">Edit</a>
         <form method="post" action="{{ url_for('web.delete_chemical', chemical_id=chemical.id) }}"

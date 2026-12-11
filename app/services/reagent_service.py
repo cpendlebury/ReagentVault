@@ -13,6 +13,7 @@ trail is written; operations assume a single operator session.
 """
 
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
 from ..db import db
 from ..models import Chemical, Reagent, ReagentType
@@ -328,6 +329,29 @@ class ReagentService:
     # Chemical operations
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _clean_msds_url(msds_url):
+        """Validate an optional MSDS URL.
+
+        Only absolute http and https URLs are accepted, so a stored value can
+        never be a ``javascript:`` or ``data:`` link that the UI would render
+        as a clickable href.
+
+        :param msds_url: URL text, or None.
+        :return: the trimmed URL, or None when empty.
+        :failure: raises ValueError when the URL is too long or is not an
+            absolute http or https URL.
+        """
+        cleaned = str(msds_url or "").strip()
+        if not cleaned:
+            return None
+        if len(cleaned) > 512:
+            raise ValueError("MSDS URL must not exceed 512 characters.")
+        parsed = urlparse(cleaned)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            raise ValueError("MSDS URL must be an absolute http or https URL.")
+        return cleaned
+
     def create_chemical(
         self,
         reagent_id: int,
@@ -363,7 +387,7 @@ class ReagentService:
             reagent_id=reagent.id,
             name=clean_name,
             cas_number=cas_number,
-            msds_url=msds_url,
+            msds_url=self._clean_msds_url(msds_url),
             hazard_class=hazard_class,
             notes=notes,
         )
@@ -417,9 +441,11 @@ class ReagentService:
                 raise ValueError("Chemical name must not exceed 255 characters.")
             chemical.name = clean_name
 
-        for key in ("cas_number", "msds_url", "hazard_class", "notes"):
+        for key in ("cas_number", "hazard_class", "notes"):
             if key in updates:
                 setattr(chemical, key, updates[key])
+        if "msds_url" in updates:
+            chemical.msds_url = self._clean_msds_url(updates["msds_url"])
 
         db.session.commit()
         db.session.refresh(chemical)
