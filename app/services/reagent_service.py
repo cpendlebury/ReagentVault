@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 
 from ..db import db
 from ..models import Chemical, Reagent, ReagentType
+from .access_service import default_project_id
 
 
 class ReagentService:
@@ -150,6 +151,7 @@ class ReagentService:
         source: str | None = None,
         restrictions: str | None = None,
         properties: dict | None = None,
+        project_id: int | None = None,
     ) -> Reagent:
         """Create a new reagent.
 
@@ -160,6 +162,8 @@ class ReagentService:
         :param source: optional reagent source.
         :param restrictions: optional use restrictions text.
         :param properties: optional general properties mapping.
+        :param project_id: owning project; the default project is used when
+            absent, so records written by older callers stay scoped.
         :return: the persisted Reagent.
         :failure: raises ValueError when the name is invalid or the referenced
             reagent type does not exist.
@@ -178,6 +182,7 @@ class ReagentService:
 
         reagent = Reagent(
             name=clean_name,
+            project_id=project_id if project_id is not None else default_project_id(),
             reagent_type_id=reagent_type.id if reagent_type is not None else None,
             status=status,
             description=description,
@@ -191,11 +196,16 @@ class ReagentService:
         return reagent
 
     @staticmethod
-    def _reagent_query(reagent_type_id: int | None = None, query: str | None = None):
+    def _reagent_query(
+        reagent_type_id: int | None = None,
+        query: str | None = None,
+        project_id: int | None = None,
+    ):
         """Build the reagent query shared by list and count.
 
         :param reagent_type_id: optional reagent type filter.
         :param query: optional case-insensitive substring filter on the name.
+        :param project_id: optional owning project filter; no filter when None.
         :return: the filtered SQLAlchemy query.
         """
         stmt = db.session.query(Reagent)
@@ -203,6 +213,8 @@ class ReagentService:
             stmt = stmt.filter(Reagent.reagent_type_id == reagent_type_id)
         if query:
             stmt = stmt.filter(db.func.lower(Reagent.name).like(f"%{query.strip().lower()}%"))
+        if project_id is not None:
+            stmt = stmt.filter(Reagent.project_id == project_id)
         return stmt
 
     def list_reagents(
@@ -211,31 +223,39 @@ class ReagentService:
         query: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
+        project_id: int | None = None,
     ) -> list:
-        """List reagents, optionally filtered by type or free text.
+        """List reagents, optionally filtered by type, free text, or project.
 
         :param reagent_type_id: optional reagent type filter.
         :param query: optional case-insensitive substring filter on the name.
         :param limit: optional maximum number of rows.
         :param offset: optional number of rows to skip.
+        :param project_id: optional owning project filter; no filter when None.
         :return: list of Reagent objects ordered by id; empty when nothing
             matches.
         """
-        stmt = self._reagent_query(reagent_type_id, query).order_by(Reagent.id)
+        stmt = self._reagent_query(reagent_type_id, query, project_id).order_by(Reagent.id)
         if offset is not None:
             stmt = stmt.offset(offset)
         if limit is not None:
             stmt = stmt.limit(limit)
         return stmt.all()
 
-    def count_reagents(self, reagent_type_id: int | None = None, query: str | None = None) -> int:
+    def count_reagents(
+        self,
+        reagent_type_id: int | None = None,
+        query: str | None = None,
+        project_id: int | None = None,
+    ) -> int:
         """Count reagents matching the list filters.
 
         :param reagent_type_id: optional reagent type filter.
         :param query: optional case-insensitive substring filter on the name.
+        :param project_id: optional owning project filter; no filter when None.
         :return: number of matching reagents.
         """
-        return self._reagent_query(reagent_type_id, query).count()
+        return self._reagent_query(reagent_type_id, query, project_id).count()
 
     def get_reagent(self, reagent_id: int) -> Reagent | None:
         """Fetch a reagent by its identifier.

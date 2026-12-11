@@ -15,7 +15,7 @@ ADMIN-gated user administration exist. The list pages paginate. There is no
 project or lab scoping.
 """
 
-from flask import Blueprint, redirect, request, session, url_for
+from flask import Blueprint, g, redirect, request, session, url_for
 
 web = Blueprint("web", __name__)
 
@@ -37,4 +37,36 @@ def require_login():
     return None
 
 
-from . import auth, locations, oligos, reagent_types, reagents, sequences, users  # noqa: E402,F401
+@web.before_request
+def require_project():
+    """Send a signed-in user without any project access to the project page.
+
+    Project, lab, user, and login pages stay reachable without an active
+    project; every record page needs one.
+
+    :return: None when the request may proceed, a redirect otherwise.
+    """
+    if session.get("user_id") is None:
+        return None
+    if g.get("current_project") is not None:
+        return None
+
+    endpoint = request.endpoint or ""
+    if any(part in endpoint for part in ("project", "lab", "user", "login", "logout")):
+        return None
+    return redirect(url_for("web.list_projects"))
+
+
+@web.before_request
+def check_record_scope():
+    """Apply the project scope to every record route.
+
+    :return: None when the route is not scoped or access is granted.
+    :failure: HTTP 404 or 403 from the scope helper.
+    """
+    from .scope import enforce_record_scope
+
+    return enforce_record_scope()
+
+
+from . import auth, locations, oligos, projects, reagent_types, reagents, sequences, users  # noqa: E402,F401

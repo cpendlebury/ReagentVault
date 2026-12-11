@@ -24,6 +24,9 @@ class Reagent(db.Model):
 
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     name = db.Column(db.String(255), nullable=False, index=True)
+    # Owning project. Nullable only so a database can exist before a project
+    # does; the services assign the default project when none is given.
+    project_id = db.Column(db.Integer, db.ForeignKey("project.id"), nullable=True, index=True)
     reagent_type_id = db.Column(db.Integer, db.ForeignKey("reagent_type.id"), nullable=True, index=True)
     status = db.Column(db.String(32), nullable=False, default="ACTIVE")
     description = db.Column(db.Text, nullable=True)
@@ -38,6 +41,7 @@ class Reagent(db.Model):
         onupdate=lambda: datetime.now(timezone.utc),
     )
 
+    project = db.relationship("Project", back_populates="reagents")
     reagent_type = db.relationship("ReagentType", back_populates="reagents")
     chemicals = db.relationship("Chemical", back_populates="reagent", cascade="all, delete-orphan")
     sequences = db.relationship("Sequence", back_populates="reagent", cascade="all, delete-orphan")
@@ -59,6 +63,7 @@ class Reagent(db.Model):
         return {
             "id": self.id,
             "name": self.name,
+            "project_id": self.project_id,
             "reagent_type_id": self.reagent_type_id,
             "status": self.status,
             "description": self.description,

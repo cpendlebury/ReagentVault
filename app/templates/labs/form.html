@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}{{ "Edit" if lab else "New" }} lab · ReagentVault{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('web.list_labs') }}">← Labs</a></p>
+<h1>{{ "Edit" if lab else "New" }} lab</h1>
+
+{% if error %}
+<p class="error" role="alert">{{ error }}</p>
+{% endif %}
+
+<form method="post" action="{{ url_for('web.update_lab', lab_id=lab.id) if lab else url_for('web.create_lab') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <label>
+    Name
+    <input name="name" value="{{ form['name'] or '' }}" maxlength="128" required autofocus>
+  </label>
+
+  <label>
+    Status
+    <input name="status" value="{{ form['status'] or 'ACTIVE' }}">
+  </label>
+
+  <label>
+    Description
+    <textarea name="description">{{ form['description'] or '' }}</textarea>
+  </label>
+
+  <button type="submit">{{ "Save" if lab else "Create" }}</button>
+</form>
+{% endblock %}

@@ -23,6 +23,7 @@ from ..services import LocationService, ReagentService
 from . import web
 from .forms import parse_int, parse_properties
 from .pagination import pagination_for
+from .scope import current_project, require_write
 
 location_service = LocationService()
 reagent_service = ReagentService()
@@ -83,10 +84,15 @@ def list_containers():
 
     :return: the list page.
     """
-    pagination = pagination_for(location_service.count_containers())
+    project = current_project()
+    pagination = pagination_for(location_service.count_containers(project_id=project.id))
     return render_template(
         "containers/list.html",
-        containers=location_service.list_containers(limit=pagination["per_page"], offset=pagination["offset"]),
+        containers=location_service.list_containers(
+            limit=pagination["per_page"],
+            offset=pagination["offset"],
+            project_id=project.id,
+        ),
         pagination=pagination,
     ), 200
 
@@ -107,8 +113,10 @@ def create_container():
     :return: a redirect to the new container, or the form with the error.
     """
     form = _container_form_values()
+    require_write()
     try:
         container = location_service.create_container(
+            project_id=current_project().id,
             container_type=form["type"],
             size=form["size"] or None,
             rows=parse_int(form["rows"], "Rows", 1),
@@ -287,6 +295,29 @@ def delete_well(container_id: int, well_id: int):
 # ---------------------------------------------------------------------
 
 
+def _check_prep_references(project_id: int, reagent_id, well_id) -> None:
+    """Check that a prep's reagent and well exist in the active project.
+
+    :param project_id: active project identifier.
+    :param reagent_id: optional reagent identifier.
+    :param well_id: optional well identifier.
+    :failure: raises ValueError when a referenced record is absent or belongs
+        to another project.
+    """
+    if reagent_id is not None:
+        reagent = location_service.get_reagent(reagent_id)
+        if reagent is None:
+            raise ValueError(f"Reagent {reagent_id} does not exist.")
+        if reagent.project_id != project_id:
+            raise ValueError(f"Reagent {reagent_id} is outside the active project.")
+    if well_id is not None:
+        well = location_service.get_well(well_id)
+        if well is None:
+            raise ValueError(f"Well {well_id} does not exist.")
+        if well.container.project_id != project_id:
+            raise ValueError(f"Well {well_id} is outside the active project.")
+
+
 def _prep_form_values() -> dict:
     """Read the prep form fields from the request.
 
@@ -309,11 +340,12 @@ def _render_prep_form(prep=None, form=None, error=None):
     :param error: validation message to show, or None.
     :return: the rendered template response with HTTP 200.
     """
-    containers = location_service.list_containers()
+    project = current_project()
+    containers = location_service.list_containers(project_id=project.id)
     return render_template(
         "preps/form.html",
         prep=prep,
-        reagents=reagent_service.list_reagents(),
+        reagents=reagent_service.list_reagents(project_id=project.id),
         wells_by_container=[(container, location_service.list_wells(container_id=container.id)) for container in containers],
         form=form or {},
         error=error,
@@ -327,15 +359,20 @@ def list_preps():
     :return: the list page, with reagent names and container-qualified well
         labels resolved for display.
     """
+    project = current_project()
     well_labels = {}
-    for container in location_service.list_containers():
+    for container in location_service.list_containers(project_id=project.id):
         for well in location_service.list_wells(container_id=container.id):
             well_labels[well.id] = f"{container.name or container.id} / {well.row_char}{well.col}"
 
-    pagination = pagination_for(location_service.count_preps())
+    pagination = pagination_for(location_service.count_preps(project_id=project.id))
     return render_template(
         "preps/list.html",
-        preps=location_service.list_preps(limit=pagination["per_page"], offset=pagination["offset"]),
+        preps=location_service.list_preps(
+            limit=pagination["per_page"],
+            offset=pagination["offset"],
+            project_id=project.id,
+        ),
         reagents={reagent.id: reagent.name for reagent in reagent_service.list_reagents()},
         wells=well_labels,
         pagination=pagination,
@@ -358,11 +395,17 @@ def create_prep():
     :return: a redirect to the list, or the form with the error.
     """
     form = _prep_form_values()
+    require_write()
+    project = current_project()
     try:
+        reagent_id = parse_int(form["reagent_id"], "Reagent")
+        well_id = parse_int(form["well_id"], "Well")
+        _check_prep_references(project.id, reagent_id, well_id)
         prep = location_service.create_prep(
+            project_id=project.id,
             name=form["name"],
-            reagent_id=parse_int(form["reagent_id"], "Reagent"),
-            well_id=parse_int(form["well_id"], "Well"),
+            reagent_id=reagent_id,
+            well_id=well_id,
             status=form["status"] or "ACTIVE",
             properties=parse_properties(form["properties"]),
         )
@@ -414,10 +457,7 @@ def update_prep(prep_id: int):
         well_id = parse_int(form["well_id"], "Well")
         # The service does not check references on update (defect A6), so the
         # form route does it before writing.
-        if reagent_id is not None and location_service.get_reagent(reagent_id) is None:
-            raise ValueError(f"Reagent {reagent_id} does not exist.")
-        if well_id is not None and location_service.get_well(well_id) is None:
-            raise ValueError(f"Well {well_id} does not exist.")
+        _check_prep_references(current_project().id, reagent_id, well_id)
 
         updated = location_service.update_prep(
             prep_id,

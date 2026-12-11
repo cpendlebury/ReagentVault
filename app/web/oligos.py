@@ -15,6 +15,7 @@ from flask import Response, abort, flash, redirect, render_template, request, ur
 from ..services import OligoService
 from . import web
 from .pagination import pagination_for
+from .scope import current_project
 
 oligo_service = OligoService()
 
@@ -56,10 +57,15 @@ def list_oligos():
 
     :return: the list page.
     """
-    pagination = pagination_for(oligo_service.count_oligos())
+    project = current_project()
+    pagination = pagination_for(oligo_service.count_oligos(project_id=project.id))
     return render_template(
         "oligos/list.html",
-        oligos=oligo_service.list_oligos(limit=pagination["per_page"], offset=pagination["offset"]),
+        oligos=oligo_service.list_oligos(
+            limit=pagination["per_page"],
+            offset=pagination["offset"],
+            project_id=project.id,
+        ),
         pagination=pagination,
     ), 200
 

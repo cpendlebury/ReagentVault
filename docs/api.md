@@ -113,8 +113,8 @@ Fields: `id`, `name`, `description`, `status`, `created_at`, `updated_at`.
 
 ## Reagents
 
-Fields: `id`, `name`, `reagent_type_id`, `status`, `description`, `source`,
-`restrictions`, `properties`, `created_at`, `updated_at`.
+Fields: `id`, `name`, `project_id`, `reagent_type_id`, `status`, `description`,
+`source`, `restrictions`, `properties`, `created_at`, `updated_at`.
 
 | Method | Path | Success | Notes |
 |---|---|---|---|
@@ -269,8 +269,8 @@ when the vector has no DNA sequence.
 
 ## Containers
 
-Fields: `id`, `type`, `size`, `rows`, `cols`, `num_wells`, `name`,
-`description`, `status`, `properties`, `created_at`, `updated_at`.
+Fields: `id`, `project_id`, `type`, `size`, `rows`, `cols`, `num_wells`,
+`name`, `description`, `status`, `properties`, `created_at`, `updated_at`.
 
 | Method | Path | Success | Notes |
 |---|---|---|---|
@@ -292,8 +292,8 @@ Fields: `id`, `container_id`, `row_num`, `row_char`, `col`.
 
 ## Preps
 
-Fields: `id`, `name`, `reagent_id`, `well_id`, `status`, `properties`,
-`created_at`, `updated_at`.
+Fields: `id`, `project_id`, `name`, `reagent_id`, `well_id`, `status`,
+`properties`, `created_at`, `updated_at`.
 
 | Method | Path | Success | Notes |
 |---|---|---|---|
@@ -302,6 +302,10 @@ Fields: `id`, `name`, `reagent_id`, `well_id`, `status`, `properties`,
 | GET | `/api/preps/{id}` | `200` | `404` if absent. |
 | PUT | `/api/preps/{id}` | `200` | Partial update. References are not checked on update. See defect A6. |
 | DELETE | `/api/preps/{id}` | `204` | `404` if absent. |
+
+## Scoping
+
+Labs, projects, and project membership are managed in the web UI, not the JSON API. The JSON API is **not scoped yet**: an authenticated client can read and write records of any project. The web UI enforces the active project and the READ/WRITE/ADMIN access level. Until the API is scoped, treat API access as equivalent to full laboratory access.
 
 ## Known defects
 

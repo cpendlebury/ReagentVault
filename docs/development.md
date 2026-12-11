@@ -19,7 +19,7 @@ README.md
 python3 -m pytest -q
 ```
 
-The suite has 339 tests at the time of writing. The test files are:
+The suite has 348 tests at the time of writing. The test files are:
 
 | File | Covers |
 |---|---|
@@ -34,6 +34,7 @@ The suite has 339 tests at the time of writing. The test files are:
 | `test_web_sequences.py` | Sequence and feature web pages: forms, validation, detail properties, the feature editor, exports, restriction, assembly, reading frame, and vector map panels, and guards. |
 | `test_web_oligos.py` | Oligo profile web pages, the primer map page, the oligo map PDF, and guards. |
 | `test_web_users.py` | ADMIN-gated user administration: list, create, edit, password reset, delete, self-delete refusal, and 403/404 paths. |
+| `test_web_scoping.py` | Labs and projects, the project switcher, READ/WRITE/ADMIN access enforcement, and membership administration. |
 | `test_sequence_service.py` | Sequence calculations, reading frames and splice ORFs, restriction output, vector construction, export content; regression and Biopython cross-checks. |
 
 Most API tests run with CSRF disabled, through `TestingConfig`, so they test

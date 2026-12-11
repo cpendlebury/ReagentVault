@@ -21,6 +21,9 @@ class Prep(db.Model):
     __tablename__ = "prep"
 
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    # Owning project, as on Reagent: nullable in the schema, always assigned
+    # by the services.
+    project_id = db.Column(db.Integer, db.ForeignKey("project.id"), nullable=True, index=True)
     name = db.Column(db.String(255), nullable=False)
     reagent_id = db.Column(db.Integer, db.ForeignKey("reagent.id"), nullable=True, index=True)
     well_id = db.Column(db.Integer, db.ForeignKey("well.id"), nullable=True, index=True)
@@ -34,6 +37,7 @@ class Prep(db.Model):
         onupdate=lambda: datetime.now(timezone.utc),
     )
 
+    project = db.relationship("Project", back_populates="preps")
     reagent = db.relationship("Reagent", back_populates="preps")
     well = db.relationship("Well", back_populates="preps")
 
@@ -50,6 +54,7 @@ class Prep(db.Model):
         """
         return {
             "id": self.id,
+            "project_id": self.project_id,
             "name": self.name,
             "reagent_id": self.reagent_id,
             "well_id": self.well_id,

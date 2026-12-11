@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 
 from ..db import db
 from ..models import Container, Prep, Reagent, Well
+from .access_service import default_project_id
 
 
 class LocationService:
@@ -36,6 +37,7 @@ class LocationService:
         description: str | None = None,
         status: str = "ACTIVE",
         properties: dict | None = None,
+        project_id: int | None = None,
     ):
         """Create a new reagent storage container.
 
@@ -51,6 +53,8 @@ class LocationService:
         :param description: optional free text description.
         :param status: lifecycle status; defaults to ACTIVE.
         :param properties: optional general properties mapping.
+        :param project_id: owning project; the default project is used when
+            absent, so records written by older callers stay scoped.
         :return: the persisted Container.
         :failure: raises ValueError when the type is blank, oversized, or
             otherwise invalid.
@@ -69,6 +73,7 @@ class LocationService:
         resolved_num_wells = derived_num_wells if derived_num_wells is not None else num_wells
 
         container = Container(
+            project_id=project_id if project_id is not None else default_project_id(),
             type=clean_type,
             size=size,
             rows=rows,
@@ -84,26 +89,45 @@ class LocationService:
         db.session.refresh(container)
         return container
 
-    def list_containers(self, limit: int | None = None, offset: int | None = None) -> list:
+    @staticmethod
+    def _container_query(project_id: int | None = None):
+        """Build the container query shared by list and count.
+
+        :param project_id: optional owning project filter; no filter when None.
+        :return: the filtered SQLAlchemy query.
+        """
+        stmt = db.session.query(Container)
+        if project_id is not None:
+            stmt = stmt.filter(Container.project_id == project_id)
+        return stmt
+
+    def list_containers(
+        self,
+        limit: int | None = None,
+        offset: int | None = None,
+        project_id: int | None = None,
+    ) -> list:
         """List containers ordered by identifier.
 
         :param limit: optional maximum number of rows.
         :param offset: optional number of rows to skip.
+        :param project_id: optional owning project filter; no filter when None.
         :return: list of Container objects; empty when none are stored.
         """
-        stmt = db.session.query(Container).order_by(Container.id)
+        stmt = self._container_query(project_id).order_by(Container.id)
         if offset is not None:
             stmt = stmt.offset(offset)
         if limit is not None:
             stmt = stmt.limit(limit)
         return stmt.all()
 
-    def count_containers(self) -> int:
+    def count_containers(self, project_id: int | None = None) -> int:
         """Count containers.
 
-        :return: number of stored containers.
+        :param project_id: optional owning project filter; no filter when None.
+        :return: number of matching containers.
         """
-        return db.session.query(Container).count()
+        return self._container_query(project_id).count()
 
     def get_container(self, container_id: int):
         """Fetch a container by its identifier.
@@ -264,6 +288,7 @@ class LocationService:
         well_id: int | None = None,
         status: str = "ACTIVE",
         properties: dict | None = None,
+        project_id: int | None = None,
     ) -> Prep | None:
         """Create a preparation record.
 
@@ -272,6 +297,8 @@ class LocationService:
         :param well_id: optional identifier of the prep's well location.
         :param status: lifecycle status; defaults to ACTIVE.
         :param properties: optional general properties mapping.
+        :param project_id: owning project; the default project is used when
+            absent. The web layer passes the active project.
         :return: the persisted Prep or None when a referenced owner is absent.
         :failure: raises ValueError when the name is invalid or a referenced
             reagent or well does not exist.
@@ -288,6 +315,7 @@ class LocationService:
             return None
 
         prep = Prep(
+            project_id=project_id if project_id is not None else default_project_id(),
             name=clean_name,
             reagent_id=reagent_id,
             well_id=well_id,
@@ -300,11 +328,16 @@ class LocationService:
         return prep
 
     @staticmethod
-    def _prep_query(reagent_id: int | None = None, well_id: int | None = None):
+    def _prep_query(
+        reagent_id: int | None = None,
+        well_id: int | None = None,
+        project_id: int | None = None,
+    ):
         """Build the prep query shared by list and count.
 
         :param reagent_id: optional reagent identifier filter.
         :param well_id: optional well identifier filter.
+        :param project_id: optional owning project filter; no filter when None.
         :return: the filtered SQLAlchemy query.
         """
         stmt = db.session.query(Prep)
@@ -312,6 +345,8 @@ class LocationService:
             stmt = stmt.filter(Prep.reagent_id == reagent_id)
         if well_id is not None:
             stmt = stmt.filter(Prep.well_id == well_id)
+        if project_id is not None:
+            stmt = stmt.filter(Prep.project_id == project_id)
         return stmt
 
     def list_preps(
@@ -320,31 +355,39 @@ class LocationService:
         well_id: int | None = None,
         limit: int | None = None,
         offset: int | None = None,
+        project_id: int | None = None,
     ) -> list:
-        """List prep records, optionally filtered by reagent or well.
+        """List prep records, optionally filtered by reagent, well, or project.
 
         :param reagent_id: optional reagent identifier filter.
         :param well_id: optional well identifier filter.
         :param limit: optional maximum number of rows.
         :param offset: optional number of rows to skip.
+        :param project_id: optional owning project filter; no filter when None.
         :return: list of Prep objects ordered by id; empty when nothing
             matches.
         """
-        stmt = self._prep_query(reagent_id, well_id).order_by(Prep.id)
+        stmt = self._prep_query(reagent_id, well_id, project_id).order_by(Prep.id)
         if offset is not None:
             stmt = stmt.offset(offset)
         if limit is not None:
             stmt = stmt.limit(limit)
         return stmt.all()
 
-    def count_preps(self, reagent_id: int | None = None, well_id: int | None = None) -> int:
+    def count_preps(
+        self,
+        reagent_id: int | None = None,
+        well_id: int | None = None,
+        project_id: int | None = None,
+    ) -> int:
         """Count prep records matching the list filters.
 
         :param reagent_id: optional reagent identifier filter.
         :param well_id: optional well identifier filter.
+        :param project_id: optional owning project filter; no filter when None.
         :return: number of matching preps.
         """
-        return self._prep_query(reagent_id, well_id).count()
+        return self._prep_query(reagent_id, well_id, project_id).count()
 
     def get_prep(self, prep_id: int) -> Prep | None:
         """Fetch a prep record by its identifier.

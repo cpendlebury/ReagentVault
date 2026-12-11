@@ -20,6 +20,7 @@ from ..services import LocationService, OligoService, ReagentService, SequenceSt
 from . import web
 from .forms import parse_properties
 from .pagination import pagination_for
+from .scope import current_project, require_write
 
 reagent_service = ReagentService()
 location_service = LocationService()
@@ -45,8 +46,11 @@ def list_reagents():
     """
     reagent_type_id = request.args.get("reagent_type_id", type=int)
     query = request.args.get("q", "")
+    project = current_project()
 
-    pagination = pagination_for(reagent_service.count_reagents(reagent_type_id=reagent_type_id, query=query or None))
+    pagination = pagination_for(
+        reagent_service.count_reagents(reagent_type_id=reagent_type_id, query=query or None, project_id=project.id)
+    )
     return render_template(
         "reagents/list.html",
         reagents=reagent_service.list_reagents(
@@ -54,6 +58,7 @@ def list_reagents():
             query=query or None,
             limit=pagination["per_page"],
             offset=pagination["offset"],
+            project_id=project.id,
         ),
         reagent_types=reagent_service.list_reagent_types(),
         selected_type=reagent_type_id,
@@ -128,8 +133,10 @@ def create_reagent():
         error.
     """
     form = _form_values()
+    require_write()
     try:
         reagent = reagent_service.create_reagent(
+            project_id=current_project().id,
             name=form["name"],
             reagent_type_id=_reagent_type_id(form["reagent_type_id"]),
             status=form["status"] or "ACTIVE",

@@ -14,14 +14,14 @@
 # layer is configured, and no user registration endpoint exists yet.
 
 import click
-from flask import Flask, jsonify, render_template, request, session
+from flask import Flask, g, jsonify, render_template, request, session
 from flask_wtf import CSRFProtect
 from flask_wtf.csrf import CSRFError
 
 from .api import api
 from .config import Configuration
 from .db import db
-from .services import UserService
+from .services import AccessService, UserService
 from .web import web
 
 
@@ -48,18 +48,55 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
     csrf = CSRFProtect()
     csrf.init_app(app)
 
-    @app.context_processor
-    def inject_current_user():
-        """Expose the signed-in user and role to every rendered template.
+    @app.before_request
+    def resolve_scope():
+        """Resolve the signed-in user, role, and active project for a request.
 
-        :return: dictionary with current_user and current_role; both are None
-            or absent values when no user is signed in.
+        The active project comes from the session and falls back to the first
+        project the user can read. It is stored on ``flask.g`` so routes and
+        the template context share one lookup.
+
+        :return: None; the resolved values are attached to ``flask.g``.
         """
+        g.current_user = None
+        g.current_role = None
+        g.current_project = None
+        g.current_access = None
+        g.readable_projects = []
+
         user = UserService().get_user(session.get("user_id"))
-        role = None
-        if user is not None:
-            role = user.role.role if user.role is not None else "USER"
-        return {"current_user": user, "current_role": role}
+        if user is None:
+            return None
+
+        g.current_user = user
+        g.current_role = user.role.role if user.role is not None else "USER"
+
+        access_service = AccessService()
+        projects = access_service.readable_projects(user.id)
+        g.readable_projects = projects
+        if projects:
+            project = next((item for item in projects if item.id == session.get("project_id")), None)
+            if project is None:
+                project = projects[0]
+                session["project_id"] = project.id
+            g.current_project = project
+            g.current_access = access_service.access_level(user.id, project.id)
+        return None
+
+    @app.context_processor
+    def inject_scope():
+        """Expose the request scope to every rendered template.
+
+        :return: dictionary with the current user, role, project, access level,
+            and readable projects; empty values when no user is signed in.
+        """
+        return {
+            "current_user": g.get("current_user"),
+            "current_role": g.get("current_role"),
+            "current_project": g.get("current_project"),
+            "current_access": g.get("current_access"),
+            "readable_projects": g.get("readable_projects", []),
+        }
 
     @app.before_request
     def enforce_api_authentication():

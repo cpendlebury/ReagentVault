@@ -28,6 +28,7 @@ from ..services.sequence_service import (
 )
 from . import web
 from .forms import parse_int
+from .scope import current_project
 
 sequence_store_service = SequenceStoreService()
 reagent_service = ReagentService()
@@ -555,7 +556,7 @@ def _render_assembly(sequence, form=None, result=None, error=None):
         "sequences/assembly.html",
         sequence=sequence,
         reagent=sequence.reagent,
-        reagents=reagent_service.list_reagents(),
+        reagents=reagent_service.list_reagents(project_id=current_project().id),
         form=form or {"strategy": "non-recombinant"},
         result=result,
         error=error,
@@ -600,6 +601,11 @@ def assembly_run(sequence_id: int):
         insert_id = parse_int(form["insert_id"], "Insert")
         if insert_id is None:
             raise ValueError("Insert is required.")
+        insert = reagent_service.get_reagent(insert_id)
+        if insert is None:
+            raise ValueError(f"Insert reagent {insert_id} does not exist.")
+        if insert.project_id != current_project().id:
+            raise ValueError(f"Insert reagent {insert_id} is outside the active project.")
         result = sequence_store_service.assemble_vector(
             vector_id=record.reagent_id,
             insert_id=insert_id,

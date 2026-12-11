@@ -24,6 +24,7 @@ is sound.
 | Authentication (login, logout, session guard) | Done |
 | CSRF protection | Done: token from `GET /api/auth/csrf`, sent in `X-CSRFToken` |
 | User creation | Done: `flask --app app create-user EMAIL [--admin]`, plus ADMIN-gated user pages in the web UI |
+| Labs, projects, and membership | Done in the web UI: project switcher and READ/WRITE/ADMIN membership; the JSON API is not scoped yet |
 | Login rate limiting, HTTPS, secure cookies | Not started |
 | DNA and RNA calculations (GC, MW, Tm, reverse complement, RNA MW) | Ported with documented conventions; RNA molecular weight matches Biopython exactly. RNA GC, uridine content, reverse complement, an mRNA ORF check, modified residues with a poly(A) tail and a caller-supplied cap, and template linearisation sites are added, not legacy |
 | Translation and peptide mass | Partly ported; parity not yet tested |
@@ -60,7 +61,7 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 337 tests and all pass.
+The suite has 348 tests and all pass.
 
 ## Documentation
 
@@ -84,6 +85,8 @@ These are verified against the running code. None is fixed yet.
 3. **Development secret key is the default.** Set `REAGENTVAULT_SECRET_KEY`
    before any non-development use (S3).
 4. **No login rate limiting** (S5).
+5. **The JSON API is not project scoped.** The web UI enforces the active
+   project and its access level; `/api` does not yet (S6).
 
 Details and the remaining defects are in `docs/api.md` and `docs/security.md`.
 

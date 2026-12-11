@@ -53,13 +53,17 @@ class OligoService:
         return db.session.get(Oligo, oligo_id)
 
     @staticmethod
-    def _oligo_query(protocol: str | None = None):
+    def _oligo_query(protocol: str | None = None, project_id: int | None = None):
         """Build the oligo query shared by list and count.
 
         :param protocol: optional case-insensitive protocol filter.
+        :param project_id: optional owning project filter, applied through the
+            oligo's reagent; no filter when None.
         :return: the filtered SQLAlchemy query.
         """
         query = db.session.query(Oligo)
+        if project_id is not None:
+            query = query.join(Reagent, Oligo.reagent_id == Reagent.id).filter(Reagent.project_id == project_id)
         if protocol:
             query = query.filter(db.func.lower(Oligo.protocol) == protocol.strip().lower())
         return query
@@ -69,29 +73,32 @@ class OligoService:
         protocol: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
+        project_id: int | None = None,
     ) -> list:
-        """List oligo profiles, optionally filtered by protocol.
+        """List oligo profiles, optionally filtered by protocol or project.
 
         :param protocol: optional case-insensitive protocol filter, such as
             "sequencing".
         :param limit: optional maximum number of rows.
         :param offset: optional number of rows to skip.
+        :param project_id: optional owning project filter; no filter when None.
         :return: list of Oligo profiles ordered by id; empty when none match.
         """
-        query = self._oligo_query(protocol).order_by(Oligo.id)
+        query = self._oligo_query(protocol, project_id).order_by(Oligo.id)
         if offset is not None:
             query = query.offset(offset)
         if limit is not None:
             query = query.limit(limit)
         return query.all()
 
-    def count_oligos(self, protocol: str | None = None) -> int:
-        """Count oligo profiles matching the protocol filter.
+    def count_oligos(self, protocol: str | None = None, project_id: int | None = None) -> int:
+        """Count oligo profiles matching the filters.
 
         :param protocol: optional case-insensitive protocol filter.
+        :param project_id: optional owning project filter; no filter when None.
         :return: number of matching profiles.
         """
-        return self._oligo_query(protocol).count()
+        return self._oligo_query(protocol, project_id).count()
 
     def _check_code(self, code, exclude_id: int | None = None) -> str | None:
         """Normalize a display code and check that it is unique.

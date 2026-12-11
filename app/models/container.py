@@ -21,6 +21,9 @@ class Container(db.Model):
     __tablename__ = "container"
 
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    # Owning project, as on Reagent: nullable in the schema, always assigned
+    # by the services.
+    project_id = db.Column(db.Integer, db.ForeignKey("project.id"), nullable=True, index=True)
     type = db.Column(db.String(128), nullable=False)
     size = db.Column(db.String(64), nullable=True)
     rows = db.Column(db.Integer, nullable=True)
@@ -38,6 +41,7 @@ class Container(db.Model):
         onupdate=lambda: datetime.now(timezone.utc),
     )
 
+    project = db.relationship("Project", back_populates="containers")
     wells = db.relationship("Well", back_populates="container", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
@@ -53,6 +57,7 @@ class Container(db.Model):
         """
         return {
             "id": self.id,
+            "project_id": self.project_id,
             "type": self.type,
             "size": self.size,
             "rows": self.rows,

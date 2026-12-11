@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}Projects · ReagentVault{% endblock %}
+
+{% block content %}
+<h1>Projects</h1>
+
+{% if current_role == 'ADMIN' %}
+<p class="actions">
+  <a role="button" href="{{ url_for('web.new_project') }}">New project</a>
+  <a role="button" class="secondary outline" href="{{ url_for('web.list_labs') }}">Manage labs</a>
+</p>
+{% endif %}
+
+{% for lab, projects in grouped_projects.items() %}
+<h2>{{ lab.name }}</h2>
+<table>
+  <thead>
+    <tr>
+      <th scope="col">ID</th>
+      <th scope="col">Name</th>
+      <th scope="col">Status</th>
+      <th scope="col">Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for project in projects %}
+    <tr>
+      <td>{{ project.id }}</td>
+      <td>
+        <a href="{{ url_for('web.project_detail', project_id=project.id) }}">{{ project.name }}</a>
+        {% if project.id == current_project_id %}<small> (active)</small>{% endif %}
+      </td>
+      <td>{{ project.status }}</td>
+      <td class="actions">
+        {% if project.id != current_project_id %}
+        <a href="{{ url_for('web.select_project', project_id=project.id) }}">Make active</a>
+        {% endif %}
+        <a href="{{ url_for('web.project_detail', project_id=project.id) }}">Open</a>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No projects are available to your account. Ask an administrator to add you to one.</p>
+{% endfor %}
+{% endblock %}

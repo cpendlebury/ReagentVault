@@ -10,6 +10,7 @@ currently broken. Read the "Current defects" section first.
 | S3 | Medium | The development fallback `SECRET_KEY` is used when `REAGENTVAULT_SECRET_KEY` is unset. Sessions signed with it can be forged by anyone who has read this repository. |
 | S4 | Medium | Session cookies have no explicit `Secure`, `HttpOnly`, or `SameSite` settings beyond Flask's defaults. |
 | S5 | Low | No login rate limiting. |
+| S6 | Medium | The JSON API is not project scoped. Any authenticated client can read and write records of every project through `/api`; the web UI is scoped. |
 
 Resolved:
 
@@ -36,6 +37,8 @@ Resolved:
 | Password hash exposure | `User.to_dict` omits `password_hash`. | `test_auth.py` |
 | Uniform 401 responses | Unauthenticated API requests return JSON 401. | `test_auth.py` |
 | Admin-gated user administration | Web user pages check for the ADMIN role through `UserRole`; other signed-in users get 403. The signed-in account cannot delete itself. | `test_web_users.py` |
+| Project scoping (web UI) | Records belong to a project. The active project comes from the session, and every record route checks that its records belong to it, returning 404 otherwise. | `test_web_scoping.py` |
+| Project access levels | READ, WRITE, ADMIN per project membership; a global ADMIN bypasses membership. Writes need WRITE or ADMIN. | `test_web_scoping.py` |
 
 ## Not implemented
 
@@ -48,9 +51,9 @@ plan, section 2 and section 12.
   and `SESSION_COOKIE_SAMESITE` (S4).
 - Removing the development secret fallback (S3). The application should refuse
   to start without `REAGENTVAULT_SECRET_KEY` outside development.
-- Per-lab access control. A global ADMIN role and ADMIN-gated user
-  administration now exist, but there is no project or lab scoping, so every
-  authenticated user still sees every reagent record.
+- JSON API scoping (S6). The web UI enforces the active project and its access
+  level, but the JSON API is not scoped yet. A global ADMIN role and
+  ADMIN-gated user administration also exist, and membership is per project.
 - Lab-level access control. Every authenticated user currently sees every
   record. The legacy model had reader, writer, creator, and admin levels per
   project and lab; none is ported yet.

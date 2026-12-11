@@ -5,7 +5,7 @@ import pytest
 from app import create_app
 from app.config import TestingConfig
 from app.db import db
-from app.services import ReagentService, SequenceStoreService
+from app.services import AccessService, ReagentService, SequenceStoreService
 
 EMAIL = "web-sequence-tests@example.com"
 PASSWORD = "test-password-123"
@@ -28,7 +28,11 @@ def client(app):
     from app.services import UserService
 
     with app.app_context():
-        UserService().create_user(email=EMAIL, password=PASSWORD)
+        user = UserService().create_user(email=EMAIL, password=PASSWORD)
+        access = AccessService()
+        lab = access.create_lab("Test Lab")
+        project = access.create_project(lab.id, "Test Project")
+        access.add_member(project.id, user.id, "ADMIN")
 
     return app.test_client()
 

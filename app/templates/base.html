@@ -19,11 +19,25 @@
         </ul>
         {% if session.get('user_id') %}
         <ul>
+          {% if readable_projects %}
+          <li>
+            <form method="get" action="{{ url_for('web.select_project') }}" class="inline-form project-switcher">
+              <select name="project_id" x-data @change="$el.form.submit()" aria-label="Active project">
+                {% for project in readable_projects %}
+                <option value="{{ project.id }}" {% if current_project and project.id == current_project.id %}selected{% endif %}>
+                  {{ project.name }}
+                </option>
+                {% endfor %}
+              </select>
+            </form>
+          </li>
+          {% endif %}
           <li><a href="{{ url_for('web.list_reagents') }}">Reagents</a></li>
-          <li><a href="{{ url_for('web.list_reagent_types') }}">Reagent types</a></li>
+          <li><a href="{{ url_for('web.list_reagent_types') }}">Types</a></li>
           <li><a href="{{ url_for('web.list_containers') }}">Containers</a></li>
           <li><a href="{{ url_for('web.list_preps') }}">Preps</a></li>
           <li><a href="{{ url_for('web.list_oligos') }}">Oligos</a></li>
+          <li><a href="{{ url_for('web.list_projects') }}">Projects</a></li>
           {% if current_role == 'ADMIN' %}
           <li><a href="{{ url_for('web.list_users') }}">Users</a></li>
           {% endif %}
