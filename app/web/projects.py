@@ -16,7 +16,7 @@ from flask import abort, flash, redirect, render_template, request, session, url
 
 from ..services import AccessService, UserService
 from ..services.access_service import ACCESS_LEVELS
-from . import web
+from . import project_optional, web
 
 access_service = AccessService()
 user_service = UserService()
@@ -114,6 +114,7 @@ def _admin_lab_or_404(lab_id: int):
 
 
 @web.get("/projects")
+@project_optional
 def list_projects():
     """List the projects the signed-in user can read, grouped by lab.
 
@@ -133,6 +134,7 @@ def list_projects():
 
 
 @web.get("/projects/select")
+@project_optional
 def select_project():
     """Make one readable project the active project.
 
@@ -152,6 +154,7 @@ def select_project():
 
 
 @web.get("/labs")
+@project_optional
 def list_labs():
     """List the labs the signed-in user can read.
 
@@ -161,6 +164,7 @@ def list_labs():
 
 
 @web.get("/labs/new")
+@project_optional
 def new_lab():
     """Render the create form for a lab.
 
@@ -172,6 +176,7 @@ def new_lab():
 
 
 @web.post("/labs")
+@project_optional
 def create_lab():
     """Create a lab from the submitted form.
 
@@ -198,6 +203,7 @@ def create_lab():
 
 
 @web.get("/labs/<int:lab_id>")
+@project_optional
 def lab_detail(lab_id: int):
     """Render the detail page of one lab with its projects and members.
 
@@ -217,6 +223,7 @@ def lab_detail(lab_id: int):
 
 
 @web.get("/labs/<int:lab_id>/edit")
+@project_optional
 def edit_lab(lab_id: int):
     """Render the edit form of one lab.
 
@@ -229,6 +236,7 @@ def edit_lab(lab_id: int):
 
 
 @web.post("/labs/<int:lab_id>")
+@project_optional
 def update_lab(lab_id: int):
     """Apply the edit form of one lab.
 
@@ -259,6 +267,7 @@ def update_lab(lab_id: int):
 
 
 @web.post("/labs/<int:lab_id>/delete")
+@project_optional
 def delete_lab(lab_id: int):
     """Delete a lab that has no projects.
 
@@ -285,6 +294,7 @@ def delete_lab(lab_id: int):
 
 
 @web.post("/labs/<int:lab_id>/members")
+@project_optional
 def add_lab_member(lab_id: int):
     """Add a user to a lab by email address.
 
@@ -308,6 +318,7 @@ def add_lab_member(lab_id: int):
 
 
 @web.post("/labs/<int:lab_id>/members/<int:member_id>")
+@project_optional
 def update_lab_member(lab_id: int, member_id: int):
     """Change the access level of a lab membership.
 
@@ -329,6 +340,7 @@ def update_lab_member(lab_id: int, member_id: int):
 
 
 @web.post("/labs/<int:lab_id>/members/<int:member_id>/delete")
+@project_optional
 def delete_lab_member(lab_id: int, member_id: int):
     """Remove a membership from a lab.
 
@@ -351,6 +363,7 @@ def delete_lab_member(lab_id: int, member_id: int):
 
 
 @web.get("/projects/new")
+@project_optional
 def new_project():
     """Render the create form for a project.
 
@@ -370,6 +383,7 @@ def new_project():
 
 
 @web.post("/projects")
+@project_optional
 def create_project():
     """Create a project from the submitted form.
 
@@ -410,6 +424,7 @@ def create_project():
 
 
 @web.get("/projects/<int:project_id>")
+@project_optional
 def project_detail(project_id: int):
     """Render the detail page of one project.
 
@@ -425,6 +440,7 @@ def project_detail(project_id: int):
 
 
 @web.get("/projects/<int:project_id>/edit")
+@project_optional
 def edit_project(project_id: int):
     """Render the edit form of one project.
 
@@ -448,6 +464,7 @@ def edit_project(project_id: int):
 
 
 @web.post("/projects/<int:project_id>")
+@project_optional
 def update_project(project_id: int):
     """Apply the edit form of one project.
 
@@ -484,6 +501,7 @@ def update_project(project_id: int):
 
 
 @web.post("/projects/<int:project_id>/delete")
+@project_optional
 def delete_project(project_id: int):
     """Delete a project with no records.
 

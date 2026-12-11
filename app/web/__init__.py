@@ -15,12 +15,25 @@ ADMIN-gated user administration exist. The list pages paginate. There is no
 project or lab scoping.
 """
 
-from flask import Blueprint, g, redirect, request, session, url_for
+from flask import Blueprint, current_app, g, redirect, request, session, url_for
 
 web = Blueprint("web", __name__)
 
 # Endpoints reachable without a session: the login form and its submission.
 _LOGIN_ENDPOINTS = ("web.login", "web.login_submit")
+
+
+def project_optional(view):
+    """Mark a view as reachable without an active project.
+
+    The marker is read from the registered view function by the project guard,
+    so an exemption is explicit at the route instead of inferred from its name.
+
+    :param view: route function to mark.
+    :return: the same function, with the marker attribute set.
+    """
+    view.project_optional = True
+    return view
 
 
 @web.before_request
@@ -51,8 +64,8 @@ def require_project():
     if g.get("current_project") is not None:
         return None
 
-    endpoint = request.endpoint or ""
-    if any(part in endpoint for part in ("project", "lab", "user", "login", "logout")):
+    view = current_app.view_functions.get(request.endpoint or "")
+    if getattr(view, "project_optional", False):
         return None
     return redirect(url_for("web.list_projects"))
 

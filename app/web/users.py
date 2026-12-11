@@ -15,7 +15,7 @@ from functools import wraps
 from flask import abort, flash, redirect, render_template, request, session, url_for
 
 from ..services import UserService
-from . import web
+from . import project_optional, web
 from .pagination import pagination_for
 
 user_service = UserService()
@@ -67,6 +67,7 @@ def _render_form(user=None, form=None, error=None):
 
 @web.get("/users")
 @admin_required
+@project_optional
 def list_users():
     """Render the user list.
 
@@ -82,6 +83,7 @@ def list_users():
 
 @web.get("/users/new")
 @admin_required
+@project_optional
 def new_user():
     """Render the create form for a user.
 
@@ -92,6 +94,7 @@ def new_user():
 
 @web.post("/users")
 @admin_required
+@project_optional
 def create_user():
     """Create a user from the submitted form.
 
@@ -112,6 +115,7 @@ def create_user():
 
 @web.get("/users/<int:user_id>/edit")
 @admin_required
+@project_optional
 def edit_user(user_id: int):
     """Render the edit form of one user.
 
@@ -131,6 +135,7 @@ def edit_user(user_id: int):
 
 @web.post("/users/<int:user_id>")
 @admin_required
+@project_optional
 def update_user(user_id: int):
     """Apply the edit form of one user.
 
@@ -167,6 +172,7 @@ def update_user(user_id: int):
 
 @web.post("/users/<int:user_id>/delete")
 @admin_required
+@project_optional
 def delete_user(user_id: int):
     """Delete a user account, refusing the signed-in account.
 

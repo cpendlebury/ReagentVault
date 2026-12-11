@@ -15,12 +15,13 @@ from flask import redirect, render_template, request, session, url_for
 
 from ..login_throttle import login_retry_after, record_login_failure, reset_login_failures
 from ..services import UserService
-from . import web
+from . import project_optional, web
 
 user_service = UserService()
 
 
 @web.get("/login")
+@project_optional
 def login():
     """Render the login form.
 
@@ -33,6 +34,7 @@ def login():
 
 
 @web.post("/login")
+@project_optional
 def login_submit():
     """Authenticate a login form submission.
 
@@ -61,6 +63,7 @@ def login_submit():
 
 
 @web.post("/logout")
+@project_optional
 def logout():
     """Close the browser session.
 

@@ -103,7 +103,10 @@ def test_no_project_redirects_to_projects(client):
     response = client.get("/reagents")
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/projects")
+    # The project, lab, and user pages are explicitly marked as reachable
+    # without an active project; the record pages are not.
     assert client.get("/projects").status_code == 200
+    assert client.get("/labs").status_code == 200
 
 
 def test_other_project_records_are_hidden(client):
