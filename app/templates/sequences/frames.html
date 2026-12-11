@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Reading frames · Sequence {{ sequence.id }}{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('web.sequence_detail', sequence_id=sequence.id) }}">← Sequence {{ sequence.id }}</a></p>
+<h1>Open reading frames</h1>
+
+<p>{{ orfs | length }} qualifying ORF{{ "" if orfs | length == 1 else "s" }} in both orientations.</p>
+
+{% if orfs %}
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Orientation</th>
+      <th scope="col">Frame</th>
+      <th scope="col">Start</th>
+      <th scope="col">Stop</th>
+      <th scope="col">Length (aa)</th>
+      <th scope="col">Mass (kDa)</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for orf in orfs %}
+    <tr>
+      <td>{{ orf.get_orientation() }}</td>
+      <td>{{ orf.get_frame() }}</td>
+      <td>{{ orf.get_seq_start() }}</td>
+      <td>{{ orf.get_seq_end() }}</td>
+      <td>{{ orf.get_sequence() | length }}</td>
+      <td>{{ "%.2f" | format(orf.get_peptide_mass()) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No ORF of at least the legacy 100 residue threshold was found.</p>
+{% endif %}
+
+<h2>Frame report</h2>
+
+<p><a role="button" class="secondary outline" href="{{ url_for('web.vector_map', sequence_id=sequence.id) }}">Open the vector map PDF</a></p>
+
+<pre>{{ report }}</pre>
+{% endblock %}

@@ -13,13 +13,18 @@ next change. Sequences are listed on the reagent detail page rather than in
 their own list page.
 """
 
+import io
+
 from flask import Response, abort, flash, redirect, render_template, request, url_for
+from reportlab.lib.colors import HexColor
+from reportlab.pdfgen.canvas import Canvas
 
 from ..services import ReagentService, SequenceStoreService
 from ..services.sequence_service import (
     DNA_FEATURE_TYPES,
     PROTEIN_FEATURE_TYPES,
     RNA_FEATURE_TYPES,
+    SequenceService,
 )
 from . import web
 from .forms import parse_int
@@ -32,6 +37,27 @@ _FEATURE_TYPES = {
     "DNA": DNA_FEATURE_TYPES,
     "RNA": RNA_FEATURE_TYPES,
     "PROTEIN": PROTEIN_FEATURE_TYPES,
+}
+
+# Default drawing colours for the vector map. The legacy map read colours from
+# the database per reagent type; ReagentVault has no colour taxonomy yet, so a
+# fixed palette covers every DNA feature type and the four legend entries.
+_VECTOR_MAP_COLORS = {
+    "5' Cloning Site": HexColor("#1f77b4"),
+    "3' Cloning Site": HexColor("#1f77b4"),
+    "5' Linker": HexColor("#ff7f0e"),
+    "3' Linker": HexColor("#ff7f0e"),
+    "cDNA": HexColor("#2ca02c"),
+    "Cleavage Site": HexColor("#d62728"),
+    "Intron": HexColor("#9467bd"),
+    "Miscellaneous": HexColor("#7f7f7f"),
+    "Origin of Replication": HexColor("#8c564b"),
+    "PolyA Tail": HexColor("#e377c2"),
+    "Promoter": HexColor("#bcbd22"),
+    "Restriction Site": HexColor("#17becf"),
+    "Selectable Marker": HexColor("#ffbb78"),
+    "Tag": HexColor("#98df8a"),
+    "Transcription Terminator": HexColor("#c5b0d5"),
 }
 
 
@@ -588,3 +614,78 @@ def assembly_run(sequence_id: int):
         return _render_assembly(record, form=form, error=str(error))
 
     return _render_assembly(record, form=form, result=result)
+
+
+# ---------------------------------------------------------------------
+# Vector map and reading frames
+# ---------------------------------------------------------------------
+
+
+@web.get("/sequences/<int:sequence_id>/vector-map")
+def vector_map(sequence_id: int):
+    """Draw the vector map of a stored DNA sequence as a PDF.
+
+    The map uses the fixed default colour palette, because ReagentVault has no
+    colour taxonomy yet. Features are drawn as arcs with labels and the legend.
+
+    :return: the PDF document, displayed inline.
+    :failure: HTTP 404 when the sequence does not exist; a redirect with the
+        error when the sequence is not DNA or a drawing kernel refuses it.
+    """
+    record = sequence_store_service.get_sequence(sequence_id)
+    if record is None:
+        abort(404)
+    if record.sequence_type != "DNA":
+        flash("The vector map needs a DNA sequence.")
+        return redirect(url_for("web.sequence_detail", sequence_id=sequence_id))
+
+    features = sequence_store_service.service_features(sequence_id)
+    buffer = io.BytesIO()
+    canvas = Canvas(buffer)
+
+    try:
+        SequenceService.draw_vector_map_base(canvas, len(record.sequence))
+        if features:
+            SequenceService.draw_vector_map_arcs(canvas, len(record.sequence), features, _VECTOR_MAP_COLORS)
+            SequenceService.draw_vector_map_labels(canvas, len(record.sequence), features, _VECTOR_MAP_COLORS)
+        SequenceService.draw_vector_map_legend(
+            canvas,
+            sorted({feature.get_feature_type() for feature in features}),
+            _VECTOR_MAP_COLORS,
+        )
+    except ValueError as exc:
+        flash(str(exc))
+        return redirect(url_for("web.sequence_detail", sequence_id=sequence_id))
+
+    canvas.showPage()
+    canvas.save()
+    return Response(
+        buffer.getvalue(),
+        mimetype="application/pdf",
+        headers={"Content-Disposition": f"inline; filename=vector-map-{sequence_id}.pdf"},
+    )
+
+
+@web.get("/sequences/<int:sequence_id>/frames")
+def reading_frames(sequence_id: int):
+    """Show the open reading frames and the legacy frame report of a vector.
+
+    :return: the frames page.
+    :failure: HTTP 404 when the sequence does not exist; a redirect to the
+        detail page when the sequence is not DNA.
+    """
+    record = sequence_store_service.get_sequence(sequence_id)
+    if record is None:
+        abort(404)
+    if record.sequence_type != "DNA":
+        flash("Reading frames need a DNA sequence.")
+        return redirect(url_for("web.sequence_detail", sequence_id=sequence_id))
+
+    features = sequence_store_service.service_features(sequence_id)
+    return render_template(
+        "sequences/frames.html",
+        sequence=record,
+        reagent=record.reagent,
+        orfs=SequenceService.find_vector_frames(record.sequence),
+        report=SequenceService.find_vector_frames_report(str(record.reagent_id), record.sequence, features),
+    ), 200

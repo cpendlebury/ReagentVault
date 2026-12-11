@@ -302,3 +302,48 @@ def test_restriction_and_assembly_pages_require_login(client):
     """The analysis panels are behind the login guard."""
     assert client.get("/sequences/1/restriction").status_code == 302
     assert client.get("/sequences/1/assembly").status_code == 302
+    assert client.get("/sequences/1/frames").status_code == 302
+    assert client.get("/sequences/1/vector-map").status_code == 302
+
+
+# ---------------------------------------------------------------------
+# Vector map and reading frames
+# ---------------------------------------------------------------------
+
+
+def test_vector_map_pdf(client):
+    """The vector map is returned as a PDF document."""
+    reagent = _seed_reagent()
+    sequence = _seed_sequence(reagent.id, text="ATGCGCATGCATGCATGC")
+    SequenceStoreService().create_feature(sequence.id, "Promoter", "CMV", 1, 6)
+    _login(client)
+
+    response = client.get(f"/sequences/{sequence.id}/vector-map")
+    assert response.status_code == 200
+    assert response.mimetype == "application/pdf"
+    assert response.data.startswith(b"%PDF")
+
+
+def test_vector_map_and_frames_need_dna(client):
+    """A non-DNA sequence is sent back to its detail page."""
+    reagent = _seed_reagent()
+    sequence = _seed_sequence(reagent.id, text="AUGCAU", sequence_type="RNA")
+    _login(client)
+
+    assert client.get(f"/sequences/{sequence.id}/vector-map").status_code == 302
+    assert client.get(f"/sequences/{sequence.id}/frames").status_code == 302
+
+
+def test_frames_page(client):
+    """A long ORF appears in the table and in the legacy report."""
+    reagent = _seed_reagent()
+    # ATG, 101 codons, stop: 103 residues, over the legacy 100 residue threshold.
+    text = "ATG" + "GCT" * 101 + "TAA"
+    sequence = _seed_sequence(reagent.id, text=text)
+    _login(client)
+
+    response = client.get(f"/sequences/{sequence.id}/frames")
+    assert response.status_code == 200
+    assert b"Open Reading Frames for" in response.data
+    assert b"ORF no. 1" in response.data
+    assert b"Length: 103 aa" in response.data

@@ -33,7 +33,7 @@ is sound.
 | Oligo profiles, sequencing primer map, oligo map | Done: profile CRUD, primer map text, and the oligo map PDF from stored data |
 | Vector map drawing | Circle, marker, arcs, labels, and legend ported; `drawMap2` is an unused prototype and is not ported |
 | Docker and deployment | Not started |
-| Frontend | In progress: Jinja + HTMX + Alpine on Pico.css; shell, login, browsing, reagent, reagent type, container, well, prep, sequence, feature, and oligo forms, plus restriction, assembly, primer map, and oligo map views |
+| Frontend | In progress: Jinja + HTMX + Alpine on Pico.css; shell, login, browsing, reagent, reagent type, container, well, prep, sequence, feature, and oligo forms, plus restriction, assembly, reading frame, vector map, primer map, and oligo map views |
 
 The full checklist of scientific ports is section 13 of the formal plan.
 
@@ -60,7 +60,7 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 326 tests and all pass.
+The suite has 329 tests and all pass.
 
 ## Documentation
 
