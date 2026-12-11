@@ -7,34 +7,38 @@ doi:10.1038/nmeth.1658. OpenFreezer was abandoned. ReagentVault is a lighter,
 reagent-centric rewrite that reuses OpenFreezer's domain logic where that logic
 is sound.
 
-- **Stack:** Python 3.13, Flask 3, SQLite, Biopython 1.88.
-- **Interface:** JSON API under `/api` and a server-rendered web UI (Jinja, HTMX, Alpine.js, Pico.css).
+- **Stack:** Python 3.13, Flask 3, SQLAlchemy with Alembic migrations, SQLite,
+  Biopython 1.88. The web interface uses Jinja, Pico.css, HTMX, and Alpine.js,
+  all vendored.
+- **Interfaces:** a web interface at `/` for people, and a JSON API under
+  `/api` for scripts. Both share the same services, sessions, and project
+  scoping.
 - **License:** GNU General Public License v3.0. See `LICENSE`.
-- **Status:** Early implementation. **Not deployable.** The API can be used
-  for reagent, location, and authentication operations, but deployment
-  security is incomplete. See below.
+- **Status:** Working for a lab on a trusted network with the caveats below.
+  **Not yet deployable on the public internet:** the reverse proxy, HTTPS, and
+  deployment packaging are not in place. See "Known limitations".
 
 ## Status at a glance
 
 | Area | State |
 |---|---|
 | Application scaffold, configuration, health endpoint | Done |
-| Reagent types, reagents, chemical safety records | CRUD done; defects in nested delete paths |
-| Containers, wells, preps | CRUD done; defects in nested delete paths |
-| Authentication (login, logout, session guard) | Done |
-| CSRF protection | Done: token from `GET /api/auth/csrf`, sent in `X-CSRFToken` |
-| User creation | Done: `flask --app app create-user EMAIL [--admin]`, plus ADMIN-gated user pages in the web UI |
-| Labs, projects, and membership | Done in the web UI and JSON API: project switcher, per-lab READ/WRITE/ADMIN membership, and project-scoped records on both surfaces |
-| Login rate limiting, HTTPS, secure cookies | Rate limiting and cookie flags done (S5, S4); HTTPS enforcement not started |
-| DNA and RNA calculations (GC, MW, Tm, reverse complement, RNA MW) | Ported with documented conventions; RNA molecular weight matches Biopython exactly. RNA GC, uridine content, reverse complement, an mRNA ORF check, modified residues with a poly(A) tail and a caller-supplied cap, and template linearisation sites are added, not legacy |
-| Translation and peptide mass | Partly ported; parity not yet tested |
-| ORF scanning and frame report, splice ORFs | Ported as pure functions in `SequenceService`; no API routes yet |
-| Stored sequences and property API | Done: sequence CRUD per reagent, feature CRUD (including cloning sites and linkers), computed DNA/RNA/protein properties, an assembly preview from stored sites and linkers, and restriction analysis with GenBank/FASTA exports; primer/oligo wiring pending |
-| LoxP recombination assembly, non-recombinant and hybrid assembly (including degenerate sites, optional linkers), Gateway entry and expression clones, insert translation | Ported as pure functions |
-| Oligo profiles, sequencing primer map, oligo map | Done: profile CRUD, primer map text, and the oligo map PDF from stored data |
-| Vector map drawing | Circle, marker, arcs, labels, and legend ported; `drawMap2` is an unused prototype and is not ported |
-| Docker and deployment | Not started |
-| Frontend | In progress: Jinja + HTMX + Alpine on Pico.css; shell, login, browsing, paginated lists, reagent, reagent type, chemical, container, well, prep, sequence, feature, and oligo forms, restriction, assembly, reading frame, vector map, primer map, and oligo map views, and ADMIN-gated user administration |
+| Authentication: login, logout, session guard, `next` after login | Done |
+| CSRF protection | Done: API token from `GET /api/auth/csrf` in `X-CSRFToken`; forms carry a hidden field |
+| Login rate limiting | Done: per address and per account, counters in the shared database |
+| Session cookie and production secret | Done: `HttpOnly`, `SameSite=Lax`, `Secure` in production; the factory refuses the development secret in production |
+| User accounts | Done: `create-user` command; ADMIN-gated user pages in the web UI |
+| Labs, projects, and membership | Done: READ, WRITE, and ADMIN per lab; project switcher; scoping on both surfaces |
+| Reagent types, reagents, chemical safety records | Done, with MSDS links restricted to http and https |
+| Containers, wells, preps | Done |
+| Stored sequences, features, and computed properties | Done: sequence and feature CRUD, DNA/RNA/protein properties, assembly preview, restriction analysis, GenBank and FASTA export |
+| Oligo profiles, primer map, oligo map | Done |
+| Reading frames, splice ORFs, vector map drawing | Done in the web UI and as pure functions; `drawMap2` is not ported (unused in the legacy code) |
+| Web frontend | Done for the current scope; see `docs/frontend.md` for every page and its known gaps |
+| Database migrations | Done: Alembic, with a baseline and a reversible scoping migration |
+| Scientific parity with legacy OpenFreezer output | Not yet tested; see `docs/science.md` |
+| HTTPS and HSTS | Not started; belongs to the reverse proxy |
+| Docker and deployment packaging | Not started |
 
 The full checklist of scientific ports is section 13 of the formal plan.
 
@@ -44,12 +48,24 @@ The full checklist of scientific ports is section 13 of the formal plan.
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 alembic upgrade head
-flask --app app create-user you@example.com
+flask --app app create-user you@example.com --admin
 flask --app app run --port 5001
 curl -i http://127.0.0.1:5001/api/health
 ```
 
-Expect `200` with `{"status":"ok"}`.
+Expect `200` with `{"status":"ok"}`. Then open `http://127.0.0.1:5001/` and log
+in. An `--admin` account is a global administrator, so it can use the default
+project and create labs and users.
+
+For a production environment, set these before starting:
+
+```bash
+export REAGENTVAULT_ENV=production
+export REAGENTVAULT_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+```
+
+The application refuses to start in production without a real secret key. See
+`docs/configuration.md`.
 
 To use the API from a client, follow the sequence in `docs/api.md`: fetch a
 CSRF token, log in with it, then send the token from the login response on
@@ -61,24 +77,38 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 377 tests and all pass.
+The suite has 377 tests, and all pass at this revision.
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | Layers, directory layout, application factory, services, models, legacy mapping. |
-| [docs/api.md](docs/api.md) | Every endpoint with methods, bodies, status codes, the CSRF flow, and the known defects. |
-| [docs/configuration.md](docs/configuration.md) | Environment variables, database setup, creating users, running, testing, deployment status. |
-| [docs/security.md](docs/security.md) | Implemented controls, missing controls, current defects, legacy findings. |
+| [docs/frontend.md](docs/frontend.md) | The web interface: every page, navigation, access rules, common patterns, how it is built, and its known gaps. |
+| [docs/api.md](docs/api.md) | Every JSON endpoint with methods, bodies, status codes, the CSRF flow, and project scoping. |
+| [docs/architecture.md](docs/architecture.md) | Layers, directory layout, application factory, services, models, migrations, and the legacy mapping. |
+| [docs/configuration.md](docs/configuration.md) | Environment variables, database setup and migrations, creating users, running, testing, and deployment status. |
+| [docs/security.md](docs/security.md) | Implemented controls, missing controls, open risks, and legacy findings. |
 | [docs/science.md](docs/science.md) | Sequence calculations, their conventions, validation rules, verification, and gaps. |
-| [docs/development.md](docs/development.md) | Tests, adding features, the comment policy, git workflow, licensing. |
+| [docs/development.md](docs/development.md) | Tests, adding features, the comment policy, the git workflow, and licensing. |
 
-## Known problems
+## Known limitations
 
-No verified defects are open. Remaining limitations, such as in-process login
-counters in multi-worker deployments, are listed in `docs/api.md` and
-`docs/security.md`.
+No verified implementation defect is open. The limitations below are design
+gaps or deployment work. Each is also listed in the document that owns it.
+
+- **Reagent types are not write-protected.** Any signed-in user with a project,
+  including a READ-only member, can create, edit, or delete them. See
+  `docs/frontend.md` and `docs/security.md`.
+- **The project switcher is a GET request** and needs JavaScript. See
+  `docs/frontend.md`.
+- **Login counters are best effort under concurrency.** Parallel failed logins
+  can slip past the limit, because the counts are read and written without an
+  atomic increment. See `docs/security.md`.
+- **No HTTPS or HSTS in the application.** These belong to the reverse proxy,
+  which is not part of this repository yet.
+- **No audit trail** for writes, membership changes, or role changes.
+- **Records are visible to everyone in a project** who has READ access. There is
+  no record-level sharing.
 
 ## Source material
 

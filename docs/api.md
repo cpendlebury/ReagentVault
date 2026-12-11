@@ -127,7 +127,7 @@ Fields: `id`, `name`, `project_id`, `reagent_type_id`, `status`, `description`,
 | POST | `/api/reagents` | `201` | Body: `name` (required, at most 255 characters), `reagent_type_id`, `status`, `description`, `source`, `restrictions`, `properties`. `400` if the type does not exist. |
 | GET | `/api/reagents/{id}` | `200` | `404` if absent. |
 | PUT | `/api/reagents/{id}` | `200` | Partial update. `reagent_type_id: null` clears the type. `400` for an invalid name or unknown type. |
-| DELETE | `/api/reagents/{id}` | `204` | Deletes the reagent and its chemical records. `404` if absent. |
+| DELETE | `/api/reagents/{id}` | `204` | Deletes the reagent with its chemical records, sequences, features, and oligo profile. Preps that referred to it are kept with `reagent_id` set to `null`. `404` if absent. |
 
 ### Chemical records nested under a reagent
 
@@ -338,5 +338,7 @@ review are resolved and covered by tests:
 Resolved in the CSRF and CLI change: the blocking defects S1 (no token source)
 and S2 (no way to create a user), and the non-JSON CSRF failure response.
 
-The reagent and well deletion paths also do not check for preps that refer to
-them. The behaviour is not specified and is not tested.
+Open, and listed as R9 in `docs/security.md`: deleting a well that a prep refers
+to is not refused, so the prep keeps a dangling `well_id`. Deleting a reagent
+clears the `reagent_id` of its preps rather than refusing, as described under
+Reagents.

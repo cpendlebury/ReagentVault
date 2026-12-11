@@ -3,9 +3,10 @@
 ## Repository layout
 
 ```
-app/            application code (see docs/architecture.md)
+app/            application code: app/api (JSON), app/web (pages), app/templates,
+                app/static, app/services, app/models (see docs/architecture.md)
 tests/          pytest suite
-docs/           this documentation
+docs/           this documentation, including docs/frontend.md for the web interface
 migrations/     Alembic revisions and environment
 alembic.ini
 requirements.txt
@@ -19,13 +20,14 @@ README.md
 python3 -m pytest -q
 ```
 
-The suite has 377 tests at the time of writing. The test files are:
+The suite has 377 tests at this revision. The test files are:
 
 | File | Covers |
 |---|---|
 | `test_health.py` | Health endpoint. |
 | `test_auth.py` | Login, logout, current user, and the authentication guard. |
 | `test_csrf_and_cli.py` | The CSRF token flow with CSRF enabled, and the `create-user` command. |
+| `test_config_hardening.py` | The production secret refusal and the session cookie flags. |
 | `test_reagents_api.py` | Reagent types, reagents, nested and standalone chemical records. |
 | `test_locations_api.py` | Containers, wells, preps. |
 | `test_sequences_api.py` | Stored sequences and features: CRUD, normalization, IUPAC validation, cascades, coordinates, feature taxonomy, computed DNA/RNA/protein properties, assembly previews, restriction analysis, and GenBank/FASTA exports. |
@@ -61,13 +63,21 @@ The `app` fixture in `test_csrf_and_cli.py` shows the pattern to follow.
 ## Adding a feature
 
 1. Write or update the model in `app/models/` and export it in
-   `app/models/__init__.py`.
+   `app/models/__init__.py`. If the table is new or changed, generate an Alembic
+   revision (see `docs/configuration.md`) and review it.
 2. Add the business rule to a service in `app/services/`. Validate input there
    and raise `ValueError` for invalid input.
 3. Add the route in `app/api/`, and import the module in
    `app/api/__init__.py`. Map `ValueError` to `400` and absent records to `404`.
-4. Add tests covering success, validation, and absence.
-5. Update `docs/api.md` or `docs/science.md` in the same change.
+   Record routes need the project scope: keep the record identifier in the URL,
+   and check writes against the access level as the existing routes do.
+4. For a page, add the route in `app/web/` and the template in
+   `app/templates/`, then import the module in `app/web/__init__.py`. The
+   checklist is in `docs/frontend.md`, under "Adding a page".
+5. Add tests covering success, validation, absence, and access. The web tests
+   live in `tests/test_web_*.py`, the API tests in `tests/test_*_api.py`.
+6. Update `docs/api.md`, `docs/frontend.md`, or `docs/science.md` in the same
+   change, and the README status table if the status of an area changes.
 
 ## Comment policy
 

@@ -1,14 +1,22 @@
 # ReagentVault security
 
 This document records what is implemented, what is still missing, and what is
-currently broken. Read the "Current defects" section first.
+open. Read "Open risks" first. No implementation defect is open at this
+revision; the open items are design gaps and deployment work.
 
-## Current defects
+## Open risks
 
-| ID | Severity | Description |
+| ID | Severity | Description and current mitigation |
 |---|---|---|
-
-
+| R1 | Medium | **Reagent types are not write-protected.** The web and API routes for reagent types do not require WRITE or ADMIN, and types are global. Any signed-in user with a project, including a READ-only member, can create, edit, or delete a type. Fix: require ADMIN in a lab, or global ADMIN. |
+| R2 | Low | **The project switch is a GET request** (`/projects/select`). It changes session state without a CSRF token. It can select only projects the user can already read, so the effect is limited to changing the active project. Fix: make it a POST with a button. |
+| R3 | Low | **The web UI shows edit and delete controls to READ users.** The server returns 403, so no change is made; the controls are misleading. |
+| R4 | Low | **Login counters are best effort under concurrency.** Counts are read and written without an atomic increment, so parallel failed attempts can exceed the limit. A single attacker with many addresses is slowed, not stopped. |
+| R5 | Medium | **No HTTPS or HSTS in the application.** Both belong to the reverse proxy, which is not in this repository. Until it exists, do not expose the server. |
+| R6 | Medium | **No audit trail.** Writes, membership changes, and role changes are not recorded, so an unwanted change cannot be traced to a user. |
+| R7 | Low | **No idle session timeout.** The session cookie stays valid until the browser discards it or the user logs out. Membership removal takes effect on the next request. |
+| R8 | Low | **Every reader of a project sees all of its records.** Access is per lab and project, with no record-level sharing. This is the intended model for now. |
+| R9 | Low | **A well referenced by a prep can be deleted.** The prep keeps a dangling reference. This is a data-integrity gap, not a confidentiality issue. |
 
 Resolved:
 
@@ -51,12 +59,9 @@ Resolved:
 These are required before any deployment. They are listed in the formal
 plan, section 2 and section 12.
 
-- HTTPS enforcement and HSTS at the reverse proxy.
-- Audit trail for membership and access changes.
-- Lab-level roles and per-record sharing. Membership is per project with READ,
-  WRITE, and ADMIN; there is no lab-level role, and a record is visible to the
-  whole project.
-- Audit trail for writes.
+- HTTPS enforcement and HSTS at the reverse proxy (R5).
+- An audit trail for writes, membership changes, and role changes (R6).
+- Record-level sharing. Access is per lab and project; see R8.
 - Password policy beyond minimum length.
 - Bearer-token authentication for non-browser clients. This is a possible later
   replacement for the session and CSRF scheme and is not yet designed.
@@ -64,12 +69,16 @@ plan, section 2 and section 12.
 ## Error handling and information disclosure
 
 - Failed login returns the same message for an unknown email and a wrong
-  password.
-- Unhandled exceptions currently return an HTML page from Flask's default
-  handler. This can include a traceback in debug mode. Debug mode must stay
-  off in deployment. See defect A3 in `docs/api.md`.
+  password. A throttled login returns 429 with the wait, which reveals only that
+  the address or account has failed repeatedly.
+- Unhandled exceptions return Flask's default 500 response. With debug mode off,
+  no traceback is shown. Debug mode must stay off in deployment.
+- Out-of-scope records return 404, the same as a missing record, so a record in
+  another project cannot be detected by its address.
 - CSRF failures return JSON on API paths and the rendered 400 page for HTML
   forms.
+- The MSDS link is rendered only for http and https addresses, so stored text
+  cannot become a `javascript:` link.
 
 ## Legacy OpenFreezer findings
 
@@ -87,8 +96,9 @@ ReagentVault does not reproduce them, for the reasons given:
 
 ## Secrets
 
-- Secrets never enter git. Database credentials, the session secret, and mail
-  credentials come from environment variables. See `docs/configuration.md`.
+- Secrets never enter git. The session secret and any database credentials come
+  from environment variables. See `docs/configuration.md`. The application sends
+  no mail, so it holds no mail credentials.
 - `.gitignore` excludes `.env`, instance databases, and caches.
 - A search of the full git history found no database password, private key,
   or API key. The one credential-like literal is the development fallback

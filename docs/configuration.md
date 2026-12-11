@@ -4,7 +4,8 @@
 
 - Python 3.13 (the code is developed and tested on 3.13.5).
 - The packages in `requirements.txt`: Flask 3.1, Flask-SQLAlchemy 3.1,
-  SQLAlchemy 2.0, Flask-WTF 1.2, Biopython 1.88, and pytest.
+  SQLAlchemy 2.0, Alembic 1.13 or later, Flask-WTF 1.2, Biopython 1.88, ReportLab
+  5.1 (for the PDF maps), and pytest.
 
 ## Setup
 
@@ -122,8 +123,27 @@ flask --app app set-user-role you@example.com ADMIN   # change an existing accou
 flask --app app set-user-role you@example.com USER    # remove the role
 ```
 
-The ADMIN role is global. It does not add laboratory or project scoping, which
-does not exist yet.
+The global ADMIN role can see every lab and project without a membership, and
+can create labs and manage users. It is separate from the per-lab access levels
+(READ, WRITE, ADMIN); see "Labs, projects, and access" below.
+
+## Labs, projects, and access
+
+Records belong to a project, and projects belong to a lab. Access is granted
+per lab. The first migration creates a `Default Lab` and a `Default Project`,
+and moves the existing records into them.
+
+A new account has no lab membership, so it sees only the Projects page. To give
+someone access:
+
+1. A global ADMIN opens **Labs**, creates a lab, and opens it.
+2. In the lab's **Members** section, the ADMIN adds the person by their existing
+   email address, at READ, WRITE, or ADMIN.
+3. The person signs in and chooses the project from the header switcher.
+
+A lab ADMIN can add members and create projects in their own lab, but cannot
+create labs or manage users. Adding a member requires an account that already
+exists; create the account first with `create-user`.
 
 ## Running the tests
 
@@ -131,10 +151,10 @@ does not exist yet.
 python3 -m pytest -q
 ```
 
-The suite uses an in-memory database and needs no configuration. At the time
-of writing it contains 375 tests and all pass. Most tests run with CSRF
-disabled through `TestingConfig`; `tests/test_csrf_and_cli.py` runs the token
-flow with CSRF enabled. See `docs/development.md`.
+The suite uses an in-memory database and needs no configuration. At this
+revision it contains 377 tests, and all pass. Most tests run with CSRF disabled
+through `TestingConfig`; `tests/test_csrf_and_cli.py` runs the token flow with
+CSRF enabled. See `docs/development.md`.
 
 ## Deployment
 
@@ -156,4 +176,9 @@ session key.
   database file, so no data is at risk, but the `app/instance/` entry is stale.
 - Changing `REAGENTVAULT_DATABASE_URL` points the application at a different
   file. Alembic does not copy data between databases.
-- Session cookie flags are not configured. See S4 in `docs/security.md`.
+- `flask --app app init-db` creates tables without the `Default Lab` and
+  `Default Project` that the migrations create. Use `alembic upgrade head` for
+  any database that will hold real records.
+- The `.gitignore` entry `app/instance/` does not match the instance folder
+  that Flask uses, which is `instance/` at the repository root. The `*.db`
+  rule still keeps database files out of git.

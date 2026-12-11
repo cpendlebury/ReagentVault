@@ -30,7 +30,7 @@ conventions and limitations below were established by a validity review
 | Template linearisation | Added (not in legacy): unique cutters outside the ORF, nearest to the ORF end | Constructed circular template with hand-computed cut positions |
 | ORF scanning (`findVectorORFs`) | Ported | Regression tests; reverse-frame report, overlap labels, and splice ORFs ported. |
 | Restriction analysis | Ported; linear and circular maps; band and full analysis output ported | Biopython `Bio.Restriction`; regression and cross-check tests. |
-| Sequence features and annotations | Ported (model and feature types); storage against sequences added, scoping pending | Unit tests and API tests. |
+| Sequence features and annotations | Ported (model and feature types); stored against sequences, and scoped to the project of their sequence's reagent | Unit tests, API tests, and web tests. |
 | Translation, codons with N | Ported; such codons translate to X so coordinates stay aligned | Unit tests on hand-built sequences |
 | Splice ORFs (`getSpliceORFs`) | Ported; coordinates mapped back to the original vector | Hand-derived coordinates on a constructed donor and acceptor pair |
 | LoxP recombination assembly | Ported | Regression tests with hand-computed sequences |
@@ -219,8 +219,9 @@ coordinates, and optionally a descriptor.
   "Miscellaneous", and "Tag"; callers may attach a custom feature list.
 
 Features are stored against sequences, with the legacy taxonomy selected by
-sequence type. Scoping them to vector or insert types is still pending, and
-RNA has no feature taxonomy in the legacy code, so RNA features are refused.
+sequence type. Restricting a feature type to vector or insert sequences is still
+pending. RNA has no feature taxonomy in the legacy code, so RNA features are
+refused.
 Cloning sites and linkers are stored as features with their own types.
 
 ## Validation rules
@@ -323,7 +324,6 @@ From the checklist in the formal plan, section 13:
 - `drawMap2` is not ported. Nothing in the legacy code calls it, its call is
   commented out, its arcs are never added, and its labels are placed on the
   diagonal. It is an unfinished prototype, kept here as a possible future layout.
-- Database wiring for the oligo, primer, GenBank, FASTA and assembly inputs.
 - Typed reagents with type-specific properties.
 - Future direction: RNA secondary structure and folding free energy with ViennaRNA.
   Folding matters for mRNA stability and translation, and Biopython does not
