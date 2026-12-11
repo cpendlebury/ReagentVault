@@ -108,6 +108,7 @@ are declared on both sides with `back_populates`.
 | `Oligo` | `oligo` | belongs to `Reagent` (deleted with it); one profile per reagent |
 | `User` | `user` | has one optional `UserRole` (deleted with it) |
 | `UserRole` | `user_role` | belongs to `User`; ADMIN or USER, absent means USER |
+| `LoginAttempt` | `login_attempt` | none; failed-login timestamps keyed by the throttle keys |
 
 General reagent and container properties are stored in a JSON column named
 `properties_json`. Sequence text is not: it has its own table, because it is

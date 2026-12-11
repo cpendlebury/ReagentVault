@@ -19,7 +19,7 @@ README.md
 python3 -m pytest -q
 ```
 
-The suite has 375 tests at the time of writing. The test files are:
+The suite has 377 tests at the time of writing. The test files are:
 
 | File | Covers |
 |---|---|
@@ -36,7 +36,7 @@ The suite has 375 tests at the time of writing. The test files are:
 | `test_web_users.py` | ADMIN-gated user administration: list, create, edit, password reset, delete, self-delete refusal, and 403/404 paths. |
 | `test_web_scoping.py` | Labs and projects, the project switcher, READ/WRITE/ADMIN access enforcement, and membership administration. |
 | `test_api_scoping.py` | JSON API project listing and selection, record visibility, READ/WRITE enforcement, no-project handling, global ADMIN bypass, and prep reference checks. |
-| `test_login_rate_limit.py` | Login limiter window and reset, API and web 429 responses, account counter reset on success, and the address limit across accounts. |
+| `test_login_rate_limit.py` | Login limiter window and reset, API and web 429 responses, account counter reset on success, the address limit across accounts, and the shared database store with pruning. |
 | `test_sequence_service.py` | Sequence calculations, reading frames and splice ORFs, restriction output, vector construction, export content; regression and Biopython cross-checks. |
 
 Most API tests run with CSRF disabled, through `TestingConfig`, so they test

@@ -9,6 +9,7 @@ from .chemical import Chemical
 from .container import Container
 from .lab import Lab
 from .lab_member import LabMember
+from .login_attempt import LoginAttempt
 from .oligo import Oligo
 from .prep import Prep
 from .project import Project
@@ -25,6 +26,7 @@ __all__ = [
     "Container",
     "Lab",
     "LabMember",
+    "LoginAttempt",
     "Oligo",
     "Prep",
     "Project",

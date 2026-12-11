@@ -5,8 +5,9 @@ import pytest
 from app import create_app
 from app.config import TestingConfig
 from app.db import db
+from app.models import LoginAttempt
 from app.services import UserService
-from app.services.login_rate_limiter import LoginRateLimiter
+from app.services.login_rate_limiter import DatabaseLoginAttemptStore, LoginRateLimiter
 
 EMAIL = "rate-limit@example.com"
 PASSWORD = "test-password-123"
@@ -78,6 +79,47 @@ def test_limiter_reset():
 
     limiter.reset("k")
     assert not limiter.is_blocked("k")
+
+
+# ---------------------------------------------------------------------
+# Shared database store
+# ---------------------------------------------------------------------
+
+
+def test_database_store_shares_attempts_between_limiters(app):
+    """Two limiter instances, as in two workers, share one database window."""
+    first = LoginRateLimiter(max_attempts=2, window_seconds=600, store=DatabaseLoginAttemptStore())
+    second = LoginRateLimiter(max_attempts=2, window_seconds=600, store=DatabaseLoginAttemptStore())
+
+    first.record_failure("shared-key")
+    assert not second.is_blocked("shared-key")
+
+    first.record_failure("shared-key")
+    assert second.is_blocked("shared-key")
+
+    second.reset("shared-key")
+    assert not first.is_blocked("shared-key")
+
+
+def test_database_store_prunes_expired_attempts(app):
+    """Saving after the window drops the old rows."""
+    clock = FakeClock()
+    limiter = LoginRateLimiter(
+        max_attempts=2,
+        window_seconds=10,
+        clock=clock,
+        store=DatabaseLoginAttemptStore(),
+    )
+
+    limiter.record_failure("k")
+    limiter.record_failure("k")
+    assert limiter.is_blocked("k")
+
+    clock.now = 20
+    limiter.record_failure("k")
+
+    remaining = db.session.query(LoginAttempt).filter(LoginAttempt.limiter_key == "k").count()
+    assert remaining == 1
 
 
 # ---------------------------------------------------------------------

@@ -33,6 +33,9 @@ variables where noted. Nothing secret is stored in the repository.
 | `LOGIN_IP_RATE_LIMIT` | none | `20` | Failed logins allowed per address in the window. |
 | `LOGIN_RATE_WINDOW` | none | `900` | Length of the login rate limit window, in seconds. |
 
+Failed login timestamps are stored in the `login_attempt` table so every worker
+shares one window; expired rows are pruned as new failures are recorded.
+
 `TestingConfig` uses an in-memory SQLite database and disables CSRF. The test
 suite uses it.
 

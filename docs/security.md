@@ -39,7 +39,7 @@ Resolved:
 | Password hash exposure | `User.to_dict` omits `password_hash`. | `test_auth.py` |
 | Uniform 401 responses | Unauthenticated API requests return JSON 401. | `test_auth.py` |
 | Admin-gated user administration | Web user pages check for the ADMIN role through `UserRole`; other signed-in users get 403. The signed-in account cannot delete itself. | `test_web_users.py` |
-| Login rate limiting | Failed logins are counted per address and account (default 5) and per address (default 20) in a 15 minute window, on both the API and the web form. Blocked attempts get 429 with the wait. A success clears the account counter. | `test_login_rate_limit.py` |
+| Login rate limiting | Failed logins are counted per address and account (default 5) and per address (default 20) in a 15 minute window, on both the API and the web form. The counters are stored in the shared database, so workers share one window and a restart does not clear it. Blocked attempts get 429 with the wait. A success clears the account counter. | `test_login_rate_limit.py` |
 | MSDS URL scheme | Chemical URLs are stored only as absolute http or https URLs, and the template renders a link only for that scheme, so a stored value cannot become a `javascript:` link. | `test_reagents_api.py`, `test_web_ui.py` |
 | Production secret guard | The application factory raises when `REAGENTVAULT_ENV` is production and the secret is still the development fallback. | `test_config_hardening.py` |
 | Session cookie flags | `SESSION_COOKIE_HTTPONLY` and `SESSION_COOKIE_SAMESITE=Lax` always, `SESSION_COOKIE_SECURE` in production. | `test_config_hardening.py` |
@@ -51,7 +51,6 @@ Resolved:
 These are required before any deployment. They are listed in the formal
 plan, section 2 and section 12.
 
-- Shared rate limit storage for multi-process deployments. The counters live in each process, so a restart clears them and workers do not share them.
 - HTTPS enforcement and HSTS at the reverse proxy.
 - Audit trail for membership and access changes.
 - Lab-level roles and per-record sharing. Membership is per project with READ,

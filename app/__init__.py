@@ -22,7 +22,7 @@ from .api import api
 from .config import DEVELOPMENT_SECRET_KEY, Configuration
 from .db import db
 from .services import AccessService, UserService
-from .services.login_rate_limiter import LoginRateLimiter
+from .services.login_rate_limiter import DatabaseLoginAttemptStore, LoginRateLimiter
 from .web import web
 
 
@@ -48,15 +48,19 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
 
     db.init_app(app)
 
-    # Login throttling lives on the application so every test or worker gets
-    # its own counters. The two limiters share the window length.
+    # Login throttling lives on the application, and its attempts are stored
+    # in the shared database so every worker sees one window. The two
+    # limiters share the store and the window length.
+    login_store = DatabaseLoginAttemptStore()
     app.extensions["login_pair_limiter"] = LoginRateLimiter(
         max_attempts=app.config["LOGIN_RATE_LIMIT"],
         window_seconds=app.config["LOGIN_RATE_WINDOW"],
+        store=login_store,
     )
     app.extensions["login_ip_limiter"] = LoginRateLimiter(
         max_attempts=app.config["LOGIN_IP_RATE_LIMIT"],
         window_seconds=app.config["LOGIN_RATE_WINDOW"],
+        store=login_store,
     )
 
     app.register_blueprint(api)
