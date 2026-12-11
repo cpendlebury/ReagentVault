@@ -22,10 +22,14 @@ def app():
 @pytest.fixture()
 def client(app):
     """Return a Flask test client authenticated as a seeded user."""
-    from app.services import UserService
+    from app.services import AccessService, UserService
 
     with app.app_context():
         UserService().create_user(email="reagent-tests@example.com", password="test-password-123")
+        access = AccessService()
+        lab = access.create_lab("Test Lab")
+        project = access.create_project(lab.id, "Test Project")
+        access.add_member(project.id, UserService().get_user_by_email("reagent-tests@example.com").id, "ADMIN")
 
     test_client = app.test_client()
     login = test_client.post(
@@ -187,12 +191,16 @@ def test_delete_reagent_removes_chemicals(client):
     )
     assert created_chemical.status_code == 201
 
+    chemical_id = created_chemical.get_json()["item"]["id"]
+
     deleted_reagent = client.delete(f"/api/reagents/{reagent['id']}")
     assert deleted_reagent.status_code == 204
 
+    # The reagent is gone, so its nested list is a 404, and the chemical row
+    # itself was removed with it.
     chemicals = client.get(f"/api/reagents/{reagent['id']}/chemicals")
-    assert chemicals.status_code == 200
-    assert len(chemicals.get_json()["items"]) == 0
+    assert chemicals.status_code == 404
+    assert ReagentService().get_chemical(chemical_id) is None
 
 
 # ---------------------------------------------------------------------

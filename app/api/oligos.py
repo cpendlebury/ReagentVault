@@ -15,7 +15,7 @@ image check.
 from flask import Response, jsonify, request
 
 from ..services import OligoService
-from . import api
+from . import api, api_project
 
 oligo_service = OligoService()
 
@@ -27,7 +27,8 @@ def list_oligos():
     :return: JSON response with an ``items`` array; empty when none match.
     """
     protocol = request.args.get("protocol")
-    items = oligo_service.list_oligos(protocol=protocol)
+    project = api_project()
+    items = oligo_service.list_oligos(protocol=protocol, project_id=project.id)
     return jsonify(items=[item.to_dict() for item in items]), 200
 
 

@@ -40,7 +40,8 @@ this document.
 |---|---|
 | `400` | Validation failed, a uniqueness or in-use rule was violated, or the CSRF token is missing or invalid. The `error` field describes which. |
 | `401` | No authenticated session. The body is `{"error": "Authentication required."}`, or `{"error": "Not authenticated."}` from `/api/auth/me`. |
-| `404` | Record not found, or an unknown route. |
+| `403` | Authenticated but no active project, or the access level does not allow the write. The body is `{"error": "..."}`. |
+| `404` | Record not found, a record outside the active project, or an unknown route. |
 | `500` (HTML) | Unhandled exception. See defect A3 for inputs known to cause this. |
 
 ## Health
@@ -128,7 +129,7 @@ Fields: `id`, `name`, `project_id`, `reagent_type_id`, `status`, `description`,
 
 | Method | Path | Success | Notes |
 |---|---|---|---|
-| GET | `/api/reagents/{id}/chemicals` | `200` | Returns `{"items": []}` for an unknown reagent id. See defect A4. |
+| GET | `/api/reagents/{id}/chemicals` | `200` | `404` for an unknown reagent id. |
 | POST | `/api/reagents/{id}/chemicals` | `201` | Body: `name` (required, at most 255 characters), `cas_number`, `msds_url`, `hazard_class`, `notes`. `404` if the reagent is absent. |
 | DELETE | `/api/reagents/{id}/chemicals/{chemical_id}` | `204` | Does not check that the chemical belongs to the reagent in the path. See defect A1. |
 
@@ -286,7 +287,7 @@ Fields: `id`, `container_id`, `row_num`, `row_char`, `col`.
 
 | Method | Path | Success | Notes |
 |---|---|---|---|
-| GET | `/api/containers/{id}/wells` | `200` | Ordered by id. Returns empty for an unknown container. |
+| GET | `/api/containers/{id}/wells` | `200` | Ordered by id. `404` for an unknown container. |
 | POST | `/api/containers/{id}/wells` | `201` | Body: `row_num` and `col`, both at least 1. `row_char` is derived: 1 is `A`, 26 is `Z`, 27 is `AA`. `400` on a duplicate position; `404` if the container is absent. |
 | DELETE | `/api/containers/{id}/wells/{well_id}` | `204` | Does not check that the well belongs to the container in the path. See defect A2. |
 
@@ -300,12 +301,19 @@ Fields: `id`, `project_id`, `name`, `reagent_id`, `well_id`, `status`,
 | GET | `/api/preps` | `200` | Query parameters: `reagent_id`, `well_id` (integers). |
 | POST | `/api/preps` | `201` | Body: `name` (required, at most 255 characters), `reagent_id`, `well_id`, `status`, `properties`. `404` if a referenced reagent or well does not exist. |
 | GET | `/api/preps/{id}` | `200` | `404` if absent. |
-| PUT | `/api/preps/{id}` | `200` | Partial update. References are not checked on update. See defect A6. |
+| PUT | `/api/preps/{id}` | `200` | Partial update. `400` if a referenced reagent or well is outside the active project. |
 | DELETE | `/api/preps/{id}` | `204` | `404` if absent. |
 
 ## Scoping
 
-Labs, projects, and project membership are managed in the web UI, not the JSON API. The JSON API is **not scoped yet**: an authenticated client can read and write records of any project. The web UI enforces the active project and the READ/WRITE/ADMIN access level. Until the API is scoped, treat API access as equivalent to full laboratory access.
+Records (reagents, containers, preps, and everything owned by them) belong to a project. Every API call runs in the **active project of the session**, and a record outside it returns `404`. Access levels are READ, WRITE, and ADMIN: writes need WRITE or ADMIN, and a global ADMIN bypasses membership. Reagent types are global taxonomy and are not scoped.
+
+The active project is chosen with:
+
+- `GET /api/projects` - the readable projects, each with `lab_name` and the user's `access_level`.
+- `POST /api/projects/select` with `{"project_id": N}` - switches the session project; `404` when the project is unreadable.
+
+A user with no project gets `403` on project data routes. Labs, projects, and membership are created and edited in the web UI. Records created through the API are assigned to the active project; `project_id` is not accepted in request bodies.
 
 ## Known defects
 
@@ -316,9 +324,11 @@ These are verified against the running code. Each needs a fix and a test.
 | A1 | `DELETE /api/reagents/{id}/chemicals/{chemical_id}` ignores the reagent id. | A chemical can be deleted through the wrong reagent's path (verified: `204`). |
 | A2 | `DELETE /api/containers/{id}/wells/{well_id}` ignores the container id. | A well can be deleted through the wrong container's path (verified: `204`). |
 | A3 | Missing or non-integer `row_num`, `col`, `rows`, or `cols` raise `TypeError`. | `500` with an HTML body instead of `400` (verified for missing `row_num` and string `rows`). |
-| A4 | Nested chemical list does not check that the reagent exists. | `GET /api/reagents/999/chemicals` returns `200` with an empty list (verified). |
 | A5 | Container update recomputes `num_wells` only when both `rows` and `cols` are truthy, and does not validate them. | Stale or invalid well counts are possible after updates. |
-| A6 | Prep update does not check referenced reagent or well ids. | A prep can point to a nonexistent reagent or well after an update. |
+
+Resolved: A4 (the record scope guard returns `404` for an unknown parent) and
+A6 (prep create and update validate references in both the API and web
+routes).
 
 Resolved in the CSRF and CLI change: the blocking defects S1 (no token source)
 and S2 (no way to create a user), and the non-JSON CSRF failure response.

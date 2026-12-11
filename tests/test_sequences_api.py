@@ -25,10 +25,14 @@ def app():
 @pytest.fixture()
 def client(app):
     """Return a Flask test client authenticated as a seeded user."""
-    from app.services import UserService
+    from app.services import AccessService, UserService
 
     with app.app_context():
         UserService().create_user(email="sequence-tests@example.com", password="test-password-123")
+        access = AccessService()
+        lab = access.create_lab("Test Lab")
+        project = access.create_project(lab.id, "Test Project")
+        access.add_member(project.id, UserService().get_user_by_email("sequence-tests@example.com").id, "ADMIN")
 
     test_client = app.test_client()
     login = test_client.post(

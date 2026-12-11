@@ -12,7 +12,7 @@ owner identifier; pagination is not applied.
 from flask import jsonify, request
 
 from ..services import ReagentService
-from . import api
+from . import api, api_project, api_write_project
 
 reagent_service = ReagentService()
 
@@ -25,7 +25,8 @@ def list_chemicals():
         matches the supplied filter.
     """
     reagent_id = request.args.get("reagent_id", type=int)
-    items = reagent_service.list_chemicals(reagent_id=reagent_id)
+    project = api_project()
+    items = reagent_service.list_chemicals(reagent_id=reagent_id, project_id=project.id)
     return jsonify(items=[item.to_dict() for item in items]), 200
 
 
@@ -38,9 +39,15 @@ def create_chemical():
         reagent is absent.
     """
     payload = request.get_json(silent=True) or {}
+    project = api_write_project()
+    reagent_id = payload.get("reagent_id")
+    reagent = reagent_service.get_reagent(reagent_id) if isinstance(reagent_id, int) else None
+    if reagent is None or reagent.project_id != project.id:
+        return jsonify(error=f"Reagent {reagent_id} not found."), 404
+
     try:
         chemical = reagent_service.create_chemical(
-            reagent_id=payload.get("reagent_id"),
+            reagent_id=reagent.id,
             name=payload.get("name"),
             cas_number=payload.get("cas_number"),
             msds_url=payload.get("msds_url"),

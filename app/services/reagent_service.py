@@ -372,15 +372,19 @@ class ReagentService:
         db.session.refresh(chemical)
         return chemical
 
-    def list_chemicals(self, reagent_id: int | None = None) -> list:
-        """List chemical records, optionally filtered by owner reagent.
+    def list_chemicals(self, reagent_id: int | None = None, project_id: int | None = None) -> list:
+        """List chemical records, optionally filtered by owner reagent or project.
 
         :param reagent_id: optional reagent identifier filter.
+        :param project_id: optional owning project filter, applied through the
+            reagent; no filter when None.
         :return: list of Chemical objects; empty when none match.
         """
         stmt = db.session.query(Chemical)
         if reagent_id is not None:
             stmt = stmt.filter(Chemical.reagent_id == reagent_id)
+        if project_id is not None:
+            stmt = stmt.join(Reagent, Chemical.reagent_id == Reagent.id).filter(Reagent.project_id == project_id)
         return stmt.order_by(Chemical.id).all()
 
     def get_chemical(self, chemical_id: int) -> Chemical | None:

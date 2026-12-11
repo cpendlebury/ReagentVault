@@ -13,7 +13,7 @@ text filters only.
 from flask import jsonify, request
 
 from ..services import ReagentService
-from . import api
+from . import api, api_project, api_write_project
 
 reagent_service = ReagentService()
 
@@ -27,10 +27,12 @@ def list_reagents():
     """
     reagent_type_id = request.args.get("reagent_type_id", type=int)
     query = request.args.get("q")
+    project = api_project()
 
     items = reagent_service.list_reagents(
         reagent_type_id=reagent_type_id,
         query=query,
+        project_id=project.id,
     )
     return jsonify(items=[item.to_dict() for item in items]), 200
 
@@ -43,8 +45,10 @@ def create_reagent():
     :failure: HTTP 400 when the supplied payload is invalid.
     """
     payload = request.get_json(silent=True) or {}
+    project = api_write_project()
     try:
         reagent = reagent_service.create_reagent(
+            project_id=project.id,
             name=payload.get("name"),
             reagent_type_id=payload.get("reagent_type_id"),
             status=payload.get("status") or "ACTIVE",

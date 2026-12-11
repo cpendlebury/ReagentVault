@@ -33,6 +33,7 @@ computation with no database access.
 | `app/__init__.py` | Application factory `create_app`; installs CSRF, the authentication guard, JSON 401/404 handlers, and the `init-db` CLI command. |
 | `app/config.py` | `Configuration` (production base) and `TestingConfig` (in-memory SQLite, CSRF disabled). |
 | `app/db.py` | The shared `SQLAlchemy()` instance. Models import `db` from here. |
+| `app/scoping.py` | Shared record-to-project resolution used by the API and web scope guards. |
 | `app/api/` | Blueprint `api` at `/api`, with one module per resource group. |
 | `app/web/` | Blueprint `web` at `/`, with the login guard, the HTML pages, the write forms for reagents, reagent types, chemicals, containers, wells, preps, sequences, sequence features, and oligo profiles, the restriction, assembly, reading frame, and vector map views, the primer map and oligo map views, and the ADMIN-gated user administration. |
 | `app/templates/` | Jinja templates: the base layout, login, reagent pages, and error pages. |
@@ -64,7 +65,9 @@ the import line there, or its routes will not be registered. This was the
 cause of an early bug: importing the package without the route module
 produced an app with no routes. `app/web/__init__.py` follows the same pattern
 for the HTML pages, and adds a `before_request` guard that redirects
-unauthenticated page requests to `/login`.
+unauthenticated page requests to `/login`. Both blueprints also guard record
+routes against the active project, using the shared resolver in
+`app/scoping.py`.
 
 ## Services
 
@@ -128,7 +131,7 @@ schema before migrations were introduced. A new change is generated with
 | Password storage | `UserService` with Werkzeug `generate_password_hash` |
 | CSRF | Flask-WTF `CSRFProtect` in `create_app`; forms carry the token in a hidden field; disabled in `TestingConfig` |
 | HTML escaping | Jinja autoescaping of the `.html` templates |
-| Project scope | `AccessService` plus the web `before_request` guard; the JSON API is not scoped yet (S6 in `docs/security.md`) |
+| Project scope | `AccessService` plus the `before_request` guards of the API and web blueprints, both over `app/scoping.py` |
 | SQL injection | No raw SQL. All queries go through the SQLAlchemy ORM. |
 
 See `docs/security.md` for the status of each item, including a defect that

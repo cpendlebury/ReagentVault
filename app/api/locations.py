@@ -12,7 +12,7 @@ operations only.
 from flask import jsonify, request
 
 from ..services import LocationService
-from . import api
+from . import api, api_project, api_write_project
 
 location_service = LocationService()
 
@@ -28,7 +28,8 @@ def list_containers():
 
     :return: JSON response with an ``items`` array; empty array when none exist.
     """
-    items = location_service.list_containers()
+    project = api_project()
+    items = location_service.list_containers(project_id=project.id)
     return jsonify(items=[item.to_dict() for item in items]), 200
 
 
@@ -40,8 +41,10 @@ def create_container():
     :failure: HTTP 400 when the supplied payload is invalid.
     """
     payload = request.get_json(silent=True) or {}
+    project = api_write_project()
     try:
         container = location_service.create_container(
+            project_id=project.id,
             container_type=payload.get("type"),
             size=payload.get("size"),
             rows=payload.get("rows"),
@@ -172,9 +175,38 @@ def list_preps():
     """
     reagent_id = request.args.get("reagent_id", type=int)
     well_id = request.args.get("well_id", type=int)
+    project = api_project()
 
-    items = location_service.list_preps(reagent_id=reagent_id, well_id=well_id)
+    items = location_service.list_preps(reagent_id=reagent_id, well_id=well_id, project_id=project.id)
     return jsonify(items=[item.to_dict() for item in items]), 200
+
+
+def _check_prep_references(project_id: int, reagent_id, well_id) -> None:
+    """Check that a prep's reagent and well are in the active project.
+
+    :param project_id: active project identifier.
+    :param reagent_id: optional reagent identifier from the payload.
+    :param well_id: optional well identifier from the payload.
+    :failure: raises ValueError when a reference is malformed, absent, or in
+        another project.
+    """
+    if reagent_id is not None:
+        if isinstance(reagent_id, bool) or not isinstance(reagent_id, int):
+            raise ValueError("Reagent id must be an integer.")
+        reagent = location_service.get_reagent(reagent_id)
+        if reagent is None:
+            raise ValueError(f"Reagent {reagent_id} does not exist.")
+        if reagent.project_id != project_id:
+            raise ValueError(f"Reagent {reagent_id} is outside the active project.")
+
+    if well_id is not None:
+        if isinstance(well_id, bool) or not isinstance(well_id, int):
+            raise ValueError("Well id must be an integer.")
+        well = location_service.get_well(well_id)
+        if well is None:
+            raise ValueError(f"Well {well_id} does not exist.")
+        if well.container.project_id != project_id:
+            raise ValueError(f"Well {well_id} is outside the active project.")
 
 
 @api.post("/preps")
@@ -186,8 +218,11 @@ def create_prep():
         referenced reagent or well is absent.
     """
     payload = request.get_json(silent=True) or {}
+    project = api_write_project()
     try:
+        _check_prep_references(project.id, payload.get("reagent_id"), payload.get("well_id"))
         prep = location_service.create_prep(
+            project_id=project.id,
             name=payload.get("name"),
             reagent_id=payload.get("reagent_id"),
             well_id=payload.get("well_id"),
@@ -224,7 +259,16 @@ def update_prep(prep_id: int):
     :failure: HTTP 400 when the update is invalid, HTTP 404 when absent.
     """
     payload = request.get_json(silent=True) or {}
-    updated = location_service.update_prep(prep_id, updates=payload)
+    project = api_project()
+    try:
+        # The service does not check references on update (defect A6), and a
+        # reference from another project would escape scoping.
+        if "reagent_id" in payload or "well_id" in payload:
+            _check_prep_references(project.id, payload.get("reagent_id"), payload.get("well_id"))
+        updated = location_service.update_prep(prep_id, updates=payload)
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+
     if updated is None:
         return jsonify(error=f"Prep {prep_id} not found."), 404
 
