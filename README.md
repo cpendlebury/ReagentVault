@@ -1,6 +1,6 @@
 # ReagentVault
 
-**ReagentVault** is a planned successor to OpenFreezer, the reagent information
+**ReagentVault** is a modern, lightweight successor to OpenFreezer, the reagent information
 management system described in Olhovsky et al., "OpenFreezer: a reagent
 information management software system," *Nature Methods* 8, 612–613 (2011),
 doi:10.1038/nmeth.1658. OpenFreezer was abandoned. ReagentVault is a lighter,
