@@ -31,7 +31,10 @@ def app():
     app = create_app(config_object=CsrfEnabledConfig)
     with app.app_context():
         db.create_all()
-        UserService().create_user(email="csrf@example.com", password="test-password-123")
+        user = UserService().create_user(email="csrf@example.com", password="test-password-123")
+        # The CSRF write test creates a reagent type, which needs the global
+        # ADMIN role.
+        UserService().set_user_role(user.id, "ADMIN")
     yield app
     with app.app_context():
         db.session.remove()

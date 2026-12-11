@@ -172,7 +172,9 @@ def test_project_switcher_changes_the_list(client):
     assert b"reagent-a" in first
     assert b"reagent-b" not in first
 
-    switched = client.get(f"/projects/select?project_id={project_b.id}")
+    # The switch is a POST, since it changes the session.
+    assert client.get(f"/projects/select?project_id={project_b.id}").status_code == 405
+    switched = client.post("/projects/select", data={"project_id": str(project_b.id)})
     assert switched.status_code == 302
     second = client.get("/reagents").data
     assert b"reagent-b" in second
@@ -212,6 +214,47 @@ def test_lab_admin_manages_members(client):
     removed = client.post(f"/labs/{lab.id}/members/{membership.id}/delete")
     assert removed.status_code == 302
     assert AccessService().get_member(membership.id) is None
+
+
+def test_reagent_type_writes_need_global_admin(client):
+    """A READ member can list types but not create, edit, or delete them (R1)."""
+    project = _make_project()
+    reader = _create_user("type-reader@example.com")
+    _add_member(project, reader, "READ")
+
+    _login(client, "type-reader@example.com")
+    listing = client.get("/reagent-types")
+    assert listing.status_code == 200
+    assert b"New reagent type" not in listing.data
+
+    assert client.get("/reagent-types/new").status_code == 403
+    assert client.post("/reagent-types", data={"name": "Promoter"}).status_code == 403
+
+
+def test_read_member_does_not_see_write_controls(client):
+    """READ users see records but no create, edit, or delete controls (R3)."""
+    project = _make_project()
+    reader = _create_user("controls-reader@example.com")
+    _add_member(project, reader, "READ")
+    reagent = _create_reagent("read-controls", project.id)
+    container = LocationService().create_container("Plate", name="Box", project_id=project.id)
+
+    _login(client, "controls-reader@example.com")
+
+    listing = client.get("/reagents")
+    assert b"read-controls" in listing.data
+    assert b"New reagent" not in listing.data
+
+    detail = client.get(f"/reagents/{reagent.id}")
+    assert detail.status_code == 200
+    assert b"New sequence" not in detail.data
+    assert b"Add a chemical record" not in detail.data
+    assert b"Create oligo profile" not in detail.data
+    assert b"Delete" not in detail.data
+
+    container_page = client.get(f"/containers/{container.id}")
+    assert b"Add well" not in container_page.data
+    assert b"Delete" not in container_page.data
 
 
 def test_non_admin_cannot_manage_lab(client):

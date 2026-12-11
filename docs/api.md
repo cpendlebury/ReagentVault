@@ -116,6 +116,8 @@ Fields: `id`, `name`, `description`, `status`, `created_at`, `updated_at`.
 | PUT | `/api/reagent-types/{id}` | `200` | Partial update of `name`, `description`, `status`. Name rules as for POST. |
 | DELETE | `/api/reagent-types/{id}` | `204` | `400` if any reagent refers to the type; `404` if absent. |
 
+Writes to reagent types (POST, PUT, DELETE) need the global ADMIN role; reads do not.
+
 ## Reagents
 
 Fields: `id`, `name`, `project_id`, `reagent_type_id`, `status`, `description`,

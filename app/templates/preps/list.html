@@ -6,7 +6,9 @@
 {% block content %}
 <h1>Preps</h1>
 
+{% if can_write %}
 <p><a role="button" href="{{ url_for('web.new_prep') }}">New prep</a></p>
+{% endif %}
 
 {% if preps %}
 <table>
@@ -29,12 +31,14 @@
       <td>{{ wells.get(prep.well_id, "Well " ~ prep.well_id) if prep.well_id else "—" }}</td>
       <td>{{ prep.status }}</td>
       <td class="actions">
+        {% if can_write %}
         <a href="{{ url_for('web.edit_prep', prep_id=prep.id) }}">Edit</a>
         <form method="post" action="{{ url_for('web.delete_prep', prep_id=prep.id) }}"
               x-data @submit="if (!confirm('Delete this prep?')) $event.preventDefault()">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="secondary outline">Delete</button>
         </form>
+        {% else %}—{% endif %}
       </td>
     </tr>
     {% endfor %}

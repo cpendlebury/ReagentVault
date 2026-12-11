@@ -133,15 +133,18 @@ def list_projects():
     ), 200
 
 
-@web.get("/projects/select")
+@web.post("/projects/select")
 @project_optional
 def select_project():
     """Make one readable project the active project.
 
+    A POST with a CSRF token, because it changes the session. The header form
+    carries a submit button, so it also works without JavaScript.
+
     :return: a redirect to the reagent list.
     :failure: HTTP 404 when the project is absent or unreadable.
     """
-    project_id = request.args.get("project_id", type=int)
+    project_id = request.form.get("project_id", type=int)
     project = _readable_project_or_404(project_id)
     session["project_id"] = project.id
     flash(f"Switched to project '{project.name}'.")

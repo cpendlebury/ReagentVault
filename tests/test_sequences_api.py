@@ -33,6 +33,7 @@ def client(app):
         lab = access.create_lab("Test Lab")
         project = access.create_project(lab.id, "Test Project")
         access.add_member(lab.id, UserService().get_user_by_email("sequence-tests@example.com").id, "ADMIN")
+        UserService().set_user_role(UserService().get_user_by_email("sequence-tests@example.com").id, "ADMIN")
 
     test_client = app.test_client()
     login = test_client.post(

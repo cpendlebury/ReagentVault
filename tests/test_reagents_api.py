@@ -29,7 +29,10 @@ def client(app):
         access = AccessService()
         lab = access.create_lab("Test Lab")
         project = access.create_project(lab.id, "Test Project")
-        access.add_member(lab.id, UserService().get_user_by_email("reagent-tests@example.com").id, "ADMIN")
+        user = UserService().get_user_by_email("reagent-tests@example.com")
+        access.add_member(lab.id, user.id, "ADMIN")
+        # Reagent type writes are global-ADMIN only.
+        UserService().set_user_role(user.id, "ADMIN")
 
     test_client = app.test_client()
     login = test_client.post(

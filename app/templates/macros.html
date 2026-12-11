@@ -1,3 +1,11 @@
+{% macro select_project_form(project_id, label="Make active") %}
+<form method="post" action="{{ url_for('web.select_project') }}" class="inline-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="project_id" value="{{ project_id }}">
+  <button type="submit" class="secondary outline">{{ label }}</button>
+</form>
+{% endmacro %}
+
 {% macro pager(pagination) %}
 {% if pagination.pages > 1 %}
 <nav class="pager" aria-label="Pagination">

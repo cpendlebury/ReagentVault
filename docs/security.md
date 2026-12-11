@@ -8,9 +8,6 @@ revision; the open items are design gaps and deployment work.
 
 | ID | Severity | Description and current mitigation |
 |---|---|---|
-| R1 | Medium | **Reagent types are not write-protected.** The web and API routes for reagent types do not require WRITE or ADMIN, and types are global. Any signed-in user with a project, including a READ-only member, can create, edit, or delete a type. Fix: require ADMIN in a lab, or global ADMIN. |
-| R2 | Low | **The project switch is a GET request** (`/projects/select`). It changes session state without a CSRF token. It can select only projects the user can already read, so the effect is limited to changing the active project. Fix: make it a POST with a button. |
-| R3 | Low | **The web UI shows edit and delete controls to READ users.** The server returns 403, so no change is made; the controls are misleading. |
 | R4 | Low | **Login counters are best effort under concurrency.** Counts are read and written without an atomic increment, so parallel failed attempts can exceed the limit. A single attacker with many addresses is slowed, not stopped. |
 | R5 | Medium | **No HTTPS or HSTS in the application.** Both belong to the reverse proxy, which is not in this repository. Until it exists, do not expose the server. |
 | R6 | Medium | **No audit trail.** Writes, membership changes, and role changes are not recorded, so an unwanted change cannot be traced to a user. |
@@ -28,6 +25,9 @@ Resolved:
 | S5 | No login rate limiting. | Failed logins are counted per address and account, and per address, in a fixed window; blocked attempts get 429 with the wait. Limits are configurable. |
 | S3 | The development fallback secret was used whenever the environment variable was unset. | The factory refuses the fallback when `REAGENTVAULT_ENV` is production; development keeps it for localhost. |
 | S4 | Session cookies had no explicit flags. | `HttpOnly` and `SameSite=Lax` are set, and `Secure` is set in production. |
+| R1 | Reagent types had no write check. | Reagent type create, edit, and delete require the global ADMIN role on both the web and the API; reads stay open to signed-in users. |
+| R2 | The project switch was a GET request. | It is a POST form with a CSRF token and a submit button, so it works without JavaScript. |
+| R3 | Edit and delete controls were shown to READ users. | The templates hide write controls unless the user has WRITE or ADMIN; the server still enforces the same rule. |
 
 ## Implemented
 
@@ -53,6 +53,8 @@ Resolved:
 | Session cookie flags | `SESSION_COOKIE_HTTPONLY` and `SESSION_COOKIE_SAMESITE=Lax` always, `SESSION_COOKIE_SECURE` in production. | `test_config_hardening.py` |
 | Project scoping (web UI and JSON API) | Records belong to a project. The active project comes from the session, and every record route on both surfaces checks that its records belong to it, returning 404 otherwise. | `test_web_scoping.py`, `test_api_scoping.py` |
 | Lab access levels | READ, WRITE, ADMIN per lab membership, covering every project of the lab; a global ADMIN bypasses membership. Writes need WRITE or ADMIN. | `test_web_scoping.py`, `test_api_scoping.py` |
+| Global taxonomy writes | Reagent type create, edit, and delete need the global ADMIN role; reads stay open to signed-in users. | `test_api_scoping.py`, `test_web_scoping.py` |
+| Control visibility | Write controls are rendered only for WRITE or ADMIN users; hiding is a convenience, not the control. | `test_web_scoping.py` |
 
 ## Not implemented
 

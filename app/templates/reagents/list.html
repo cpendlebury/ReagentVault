@@ -6,7 +6,9 @@
 {% block content %}
 <h1>Reagents</h1>
 
+{% if can_write %}
 <p><a role="button" href="{{ url_for('web.new_reagent') }}">New reagent</a></p>
+{% endif %}
 
 <form method="get" action="{{ url_for('web.list_reagents') }}" class="filters">
   <input type="search" name="q" value="{{ query }}" placeholder="Search by name">

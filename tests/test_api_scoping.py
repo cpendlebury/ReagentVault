@@ -165,6 +165,21 @@ def test_global_admin_can_select_any_project(app):
     assert admin_client.get(f"/api/reagents/{hidden.id}").status_code == 200
 
 
+def test_reagent_type_writes_need_global_admin(client, app):
+    """A project ADMIN can read types but not change this global taxonomy (R1)."""
+    assert client.get("/api/reagent-types").status_code == 200
+
+    refused = client.post("/api/reagent-types", json={"name": "Promoter"})
+    assert refused.status_code == 403
+
+    admin = UserService().create_user(email="type-admin@example.com", password=PASSWORD)
+    UserService().set_user_role(admin.id, "ADMIN")
+    admin_client = _login(app, "type-admin@example.com")
+
+    allowed = admin_client.post("/api/reagent-types", json={"name": "Promoter"})
+    assert allowed.status_code == 201
+
+
 def test_prep_references_are_scoped(client):
     """A prep cannot point at a reagent or well of another project."""
     active = _active_project()

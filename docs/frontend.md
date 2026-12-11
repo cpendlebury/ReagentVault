@@ -42,9 +42,9 @@ user's access.
 | Item | Shown to | Goes to |
 |---|---|---|
 | ReagentVault (brand) | Everyone | Reagent list. |
-| Project switcher | Users with at least one readable project | A drop-down of readable projects, labelled by project name. Choosing one switches the active project immediately. |
+| Project switcher | Users with at least one readable project | A drop-down of readable projects and a Go button, posted to switch the active project. Changing the selection submits with JavaScript. |
 | Reagents | Signed-in users | Reagent list. |
-| Types | Signed-in users | Reagent types. |
+| Types | Signed-in users (view); global ADMIN (edit) | Reagent types. |
 | Containers | Signed-in users | Container list. |
 | Preps | Signed-in users | Prep list. |
 | Oligos | Signed-in users | Oligo profile list. |
@@ -93,9 +93,10 @@ in the session.
 ### How the active project is chosen
 
 - The first readable project is used when the session has none.
-- The project switcher in the header changes it. The switch is a GET request to
-  `/projects/select?project_id=N`, which sets the session and shows a flash
-  message such as `Switched to project 'Screening'.`
+- The project switcher in the header changes it. The switch is a POST form to
+  `/projects/select` with a CSRF token and a Go button, which sets the session
+  and shows a flash message such as `Switched to project 'Screening'.` The
+  same form is used for the "Make active" buttons on the project and lab pages.
 - `/projects` lists every readable project with the lab it belongs to, and
   links to each project's page.
 
@@ -118,8 +119,8 @@ Two behaviours are worth knowing:
   looks the same as one that does not exist, so a page never reveals that a
   record is there.
 - **A write by a READ user returns 403.** The page renders the 403 template.
-  The buttons for editing and deleting are still shown to READ users. The
-  templates do not hide them yet (see Known gaps).
+  Write controls are also hidden from READ users, so the page does not offer
+  an action the server will refuse.
 
 The one POST that READ users may make is the assembly preview
 (`/sequences/<id>/assembly`), which computes a result and stores nothing.
@@ -245,11 +246,11 @@ URLs; the form refuses others.
 
 | Page | Address | Access | Notes |
 |---|---|---|---|
-| Type list | `/reagent-types` | Any signed-in user with a project | Not paged. |
-| New, edit, save, delete | `/reagent-types/...` | See Known gaps | A type with reagents cannot be deleted. |
+| Type list | `/reagent-types` | Any signed-in user with a project | Not paged. The New, Edit, and Delete controls show only to global ADMIN. |
+| New, edit, save, delete | `/reagent-types/...` | Global ADMIN | A type with reagents cannot be deleted. |
 
-Reagent types are global. They are not scoped to a project, and today any
-signed-in user can change them. See Known gaps.
+Reagent types are global. They are not scoped to a project, and only a global
+ADMIN account can change them.
 
 ### Sequences and features
 
@@ -496,38 +497,26 @@ the properties table, and sequence text.
 These are accurate at this revision. Each is a deliberate open item, not a
 hidden one.
 
-1. **Reagent types have no write check.** Types are global, and the web and
-   API routes for them do not require WRITE or ADMIN. Any signed-in user with a
-   project, including a READ-only member, can create, edit, or delete a type.
-   This should be restricted to global ADMIN or lab ADMIN.
-2. **Edit and delete buttons are shown to READ users.** The server returns 403,
-   but the page offers the action. Hiding the controls for users without WRITE
-   is a template change.
-3. **The project switcher needs JavaScript.** It has no submit button, so
-   without Alpine.js it cannot be used. The switch itself is a GET request, so
-   it changes session state without the CSRF token. The effect is limited to
-   choosing among projects the user can already read, but it should become a
-   POST with a button.
-4. **Delete confirmations need JavaScript.** Without Alpine.js, a delete form is
+1. **Delete confirmations need JavaScript.** Without Alpine.js, a delete form is
    sent without asking.
-5. **The HTMX fallback is a full redirect.** It works, but a user without
+2. **The HTMX fallback is a full redirect.** It works, but a user without
    JavaScript sees a page reload rather than an in-place update.
-6. **No audit trail.** Writes, membership changes, and role changes are not
+3. **No audit trail.** Writes, membership changes, and role changes are not
    recorded.
-7. **Lab and project lists are not paged.** Reagent types are not paged either.
-8. **The reagent search covers only the name.** There is no search by
+4. **Lab and project lists are not paged.** Reagent types are not paged either.
+5. **The reagent search covers only the name.** There is no search by
    description, sequence, or property.
-9. **The assembly preview cannot be saved.** Its output is shown on the page
+6. **The assembly preview cannot be saved.** Its output is shown on the page
    only.
-10. **The insert choice lists every reagent in the project**, not only those
-    with a DNA sequence.
-11. **Deleting a well that a prep uses is not refused.** The prep keeps a
-    reference to a well that no longer exists. The API behaves the same way
-    (see `docs/api.md`).
-12. **No self-registration and no password reset by email.** The Users pages
-    create accounts for an administrator, who sets the password. The first
-    account comes from the command line.
-13. **The session has no idle timeout.** The application sets no expiry, so a
+7. **The insert choice lists every reagent in the project**, not only those
+   with a DNA sequence.
+8. **Deleting a well that a prep uses is not refused.** The prep keeps a
+   reference to a well that no longer exists. The API behaves the same way
+   (see `docs/api.md`).
+9. **No self-registration and no password reset by email.** The Users pages
+   create accounts for an administrator, who sets the password. The first
+   account comes from the command line.
+10. **The session has no idle timeout.** The application sets no expiry, so a
     cookie stays valid until the browser discards it or the user logs out. A
     removed membership takes effect on the next request, because access is
     read on every request.

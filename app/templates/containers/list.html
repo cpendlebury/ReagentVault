@@ -6,7 +6,9 @@
 {% block content %}
 <h1>Containers</h1>
 
+{% if can_write %}
 <p><a role="button" href="{{ url_for('web.new_container') }}">New container</a></p>
+{% endif %}
 
 {% if containers %}
 <table>

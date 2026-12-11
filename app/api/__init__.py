@@ -12,6 +12,8 @@ Known gaps: ORF listing, vector map drawing, and reagent typing endpoints are
 not added yet. Reagent types are global taxonomy and are not project scoped.
 """
 
+from functools import wraps
+
 from flask import Blueprint, abort, g, request
 
 from ..scoping import NO_RECORD, resolve_record_project
@@ -57,6 +59,25 @@ def api_project():
     if project is None:
         abort(403)
     return project
+
+
+def admin_required(view):
+    """Allow the route only to global administrators.
+
+    :param view: route function to wrap.
+    :return: the wrapped function.
+    :failure: HTTP 401 without a session user, HTTP 403 without the ADMIN role.
+    """
+
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if g.get("current_user") is None:
+            abort(401)
+        if g.get("current_role") != "ADMIN":
+            abort(403)
+        return view(*args, **kwargs)
+
+    return wrapped
 
 
 def api_write_project():

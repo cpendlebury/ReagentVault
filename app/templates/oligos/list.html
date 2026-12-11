@@ -27,14 +27,18 @@
       <td>{{ oligo.protocol or "—" }}</td>
       <td>{{ oligo.oligo_type or "—" }}</td>
       <td class="actions">
+        {% if can_write %}
         <a href="{{ url_for('web.edit_oligo', oligo_id=oligo.id) }}">Edit</a>
+        {% endif %}
         <a href="{{ url_for('web.sequencing_primers', reagent_id=oligo.reagent_id) }}">Primer map</a>
         <a href="{{ url_for('web.oligo_map', reagent_id=oligo.reagent_id) }}">Map PDF</a>
+        {% if can_write %}
         <form method="post" action="{{ url_for('web.delete_oligo', oligo_id=oligo.id) }}"
               x-data @submit="if (!confirm('Delete this oligo profile?')) $event.preventDefault()">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="secondary outline">Delete</button>
         </form>
+        {% endif %}
       </td>
     </tr>
     {% endfor %}

@@ -31,6 +31,9 @@ def client(app):
 
     with app.app_context():
         user = UserService().create_user(email=EMAIL, password=PASSWORD)
+        # The reagent type pages are global-ADMIN only, so the UI test user
+        # holds both the global role and the lab membership.
+        UserService().set_user_role(user.id, "ADMIN")
         access = AccessService()
         lab = access.create_lab("Test Lab")
         project = access.create_project(lab.id, "Test Project")

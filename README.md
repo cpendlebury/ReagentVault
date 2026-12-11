@@ -77,7 +77,7 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 377 tests, and all pass at this revision.
+The suite has 380 tests, and all pass at this revision.
 
 ## Documentation
 
@@ -96,11 +96,6 @@ The suite has 377 tests, and all pass at this revision.
 No verified implementation defect is open. The limitations below are design
 gaps or deployment work. Each is also listed in the document that owns it.
 
-- **Reagent types are not write-protected.** Any signed-in user with a project,
-  including a READ-only member, can create, edit, or delete them. See
-  `docs/frontend.md` and `docs/security.md`.
-- **The project switcher is a GET request** and needs JavaScript. See
-  `docs/frontend.md`.
 - **Login counters are best effort under concurrency.** Parallel failed logins
   can slip past the limit, because the counts are read and written without an
   atomic increment. See `docs/security.md`.

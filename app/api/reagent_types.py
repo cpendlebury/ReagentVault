@@ -13,7 +13,7 @@ until the broader API surface is designed.
 from flask import jsonify, request
 
 from ..services import ReagentService
-from . import api
+from . import admin_required, api
 
 reagent_service = ReagentService()
 
@@ -29,11 +29,13 @@ def list_reagent_types():
 
 
 @api.post("/reagent-types")
+@admin_required
 def create_reagent_type():
     """Create a reagent type.
 
     :return: JSON response with the created reagent type; HTTP 201 on success.
-    :failure: HTTP 400 when the supplied payload is invalid.
+    :failure: HTTP 400 when the supplied payload is invalid, HTTP 403 without
+        the global ADMIN role.
     """
     payload = request.get_json(silent=True) or {}
     try:
@@ -62,11 +64,13 @@ def get_reagent_type(reagent_type_id: int):
 
 
 @api.put("/reagent-types/<int:reagent_type_id>")
+@admin_required
 def update_reagent_type(reagent_type_id: int):
     """Apply a partial update to a reagent type.
 
     :return: JSON response with the updated reagent type; HTTP 200 on success.
-    :failure: HTTP 400 when the update is invalid, HTTP 404 when absent.
+    :failure: HTTP 400 when the update is invalid, HTTP 403 without the global
+        ADMIN role, HTTP 404 when absent.
     """
     payload = request.get_json(silent=True) or {}
     try:
@@ -81,11 +85,13 @@ def update_reagent_type(reagent_type_id: int):
 
 
 @api.delete("/reagent-types/<int:reagent_type_id>")
+@admin_required
 def delete_reagent_type(reagent_type_id: int):
     """Delete a reagent type that has no reagents assigned.
 
     :return: empty response with HTTP 204 on success, HTTP 404 when absent.
-    :failure: HTTP 400 when the type is still referenced by a reagent.
+    :failure: HTTP 400 when the type is still referenced by a reagent, HTTP
+        403 without the global ADMIN role.
     """
     try:
         deleted = reagent_service.delete_reagent_type(reagent_type_id)

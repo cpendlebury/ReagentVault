@@ -13,7 +13,7 @@ only be refused, not reassigned from this page.
 from flask import abort, flash, redirect, render_template, request, url_for
 
 from ..services import ReagentService
-from . import web
+from . import admin_required, web
 
 reagent_service = ReagentService()
 
@@ -40,6 +40,7 @@ def list_reagent_types():
 
 
 @web.get("/reagent-types/new")
+@admin_required
 def new_reagent_type():
     """Render the create form for a reagent type.
 
@@ -54,6 +55,7 @@ def new_reagent_type():
 
 
 @web.post("/reagent-types")
+@admin_required
 def create_reagent_type():
     """Create a reagent type from the submitted form.
 
@@ -74,6 +76,7 @@ def create_reagent_type():
 
 
 @web.get("/reagent-types/<int:reagent_type_id>/edit")
+@admin_required
 def edit_reagent_type(reagent_type_id: int):
     """Render the edit form of one reagent type.
 
@@ -93,6 +96,7 @@ def edit_reagent_type(reagent_type_id: int):
 
 
 @web.post("/reagent-types/<int:reagent_type_id>")
+@admin_required
 def update_reagent_type(reagent_type_id: int):
     """Apply the edit form of one reagent type.
 
@@ -121,6 +125,7 @@ def update_reagent_type(reagent_type_id: int):
 
 
 @web.post("/reagent-types/<int:reagent_type_id>/delete")
+@admin_required
 def delete_reagent_type(reagent_type_id: int):
     """Delete a reagent type, refusing when a reagent still uses it.
 

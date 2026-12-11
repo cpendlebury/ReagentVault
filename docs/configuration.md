@@ -152,7 +152,7 @@ python3 -m pytest -q
 ```
 
 The suite uses an in-memory database and needs no configuration. At this
-revision it contains 377 tests, and all pass. Most tests run with CSRF disabled
+revision it contains 380 tests, and all pass. Most tests run with CSRF disabled
 through `TestingConfig`; `tests/test_csrf_and_cli.py` runs the token flow with
 CSRF enabled. See `docs/development.md`.
 

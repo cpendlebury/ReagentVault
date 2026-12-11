@@ -117,6 +117,9 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
             "current_project": g.get("current_project"),
             "current_access": g.get("current_access"),
             "readable_projects": g.get("readable_projects", []),
+            # Templates use this to hide write controls from READ users; the
+            # server still enforces the same rule.
+            "can_write": g.get("current_access") in ("WRITE", "ADMIN"),
         }
 
     @app.before_request

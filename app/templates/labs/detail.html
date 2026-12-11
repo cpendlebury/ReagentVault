@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "macros.html" import select_project_form %}
 
 {% block title %}{{ lab.name }} · ReagentVault{% endblock %}
 
@@ -46,7 +47,7 @@
       <td>{{ project.status }}</td>
       <td class="actions">
         {% if project.id != current_project.id %}
-        <a href="{{ url_for('web.select_project', project_id=project.id) }}">Make active</a>
+        {{ select_project_form(project.id) }}
         {% endif %}
         <a href="{{ url_for('web.project_detail', project_id=project.id) }}">Open</a>
       </td>

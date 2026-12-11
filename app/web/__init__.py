@@ -15,7 +15,9 @@ ADMIN-gated user administration exist. The list pages paginate. There is no
 project or lab scoping.
 """
 
-from flask import Blueprint, current_app, g, redirect, request, session, url_for
+from functools import wraps
+
+from flask import Blueprint, abort, current_app, g, redirect, request, session, url_for
 
 web = Blueprint("web", __name__)
 
@@ -34,6 +36,26 @@ def project_optional(view):
     """
     view.project_optional = True
     return view
+
+
+def admin_required(view):
+    """Allow the route only to global administrators.
+
+    :param view: route function to wrap.
+    :return: the wrapped function.
+    :failure: redirects to the login page without a session, and raises HTTP
+        403 for a signed-in user without the ADMIN role.
+    """
+
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if session.get("user_id") is None:
+            return redirect(url_for("web.login"))
+        if g.get("current_role") != "ADMIN":
+            abort(403)
+        return view(*args, **kwargs)
+
+    return wrapped
 
 
 @web.before_request

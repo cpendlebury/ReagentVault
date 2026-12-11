@@ -10,35 +10,13 @@ Known gaps: no password policy beyond the minimum length, no email verification,
 and no per-lab access control.
 """
 
-from functools import wraps
-
 from flask import abort, flash, redirect, render_template, request, session, url_for
 
 from ..services import UserService
-from . import project_optional, web
+from . import admin_required, project_optional, web
 from .pagination import pagination_for
 
 user_service = UserService()
-
-
-def admin_required(view):
-    """Allow the route only to signed-in administrators.
-
-    :param view: route function to wrap.
-    :return: the wrapped function.
-    :failure: redirects to the login page without a session, and raises HTTP
-        403 for a signed-in user without the ADMIN role.
-    """
-
-    @wraps(view)
-    def wrapped(*args, **kwargs):
-        if session.get("user_id") is None:
-            return redirect(url_for("web.login"))
-        if not user_service.is_admin(session.get("user_id")):
-            abort(403)
-        return view(*args, **kwargs)
-
-    return wrapped
 
 
 def _form_values() -> dict:
