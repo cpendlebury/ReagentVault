@@ -96,8 +96,8 @@ for logout is no longer valid afterwards. Fetch a new token from
 - `200` with `{"user": {...}}` when a valid session exists.
 - `401` with `{"error": "Not authenticated."}` otherwise.
 
-The user object is `{"id", "email", "created_at", "updated_at"}`. The password
-hash is never returned.
+The user object is `{"id", "email", "role", "created_at", "updated_at"}`, with
+`role` either `ADMIN` or `USER`. The password hash is never returned.
 
 ## Reagent types
 

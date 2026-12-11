@@ -14,6 +14,7 @@ from .reagent_type import ReagentType
 from .sequence import Sequence
 from .sequence_feature import SequenceFeatureRecord
 from .user import User
+from .user_role import UserRole
 from .well import Well
 
 __all__ = [
@@ -26,5 +27,6 @@ __all__ = [
     "Sequence",
     "SequenceFeatureRecord",
     "User",
+    "UserRole",
     "Well",
 ]

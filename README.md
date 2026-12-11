@@ -23,7 +23,7 @@ is sound.
 | Containers, wells, preps | CRUD done; defects in nested delete paths |
 | Authentication (login, logout, session guard) | Done |
 | CSRF protection | Done: token from `GET /api/auth/csrf`, sent in `X-CSRFToken` |
-| User creation | Done: `flask --app app create-user EMAIL` |
+| User creation | Done: `flask --app app create-user EMAIL [--admin]`, plus ADMIN-gated user pages in the web UI |
 | Login rate limiting, HTTPS, secure cookies | Not started |
 | DNA and RNA calculations (GC, MW, Tm, reverse complement, RNA MW) | Ported with documented conventions; RNA molecular weight matches Biopython exactly. RNA GC, uridine content, reverse complement, an mRNA ORF check, modified residues with a poly(A) tail and a caller-supplied cap, and template linearisation sites are added, not legacy |
 | Translation and peptide mass | Partly ported; parity not yet tested |
@@ -33,7 +33,7 @@ is sound.
 | Oligo profiles, sequencing primer map, oligo map | Done: profile CRUD, primer map text, and the oligo map PDF from stored data |
 | Vector map drawing | Circle, marker, arcs, labels, and legend ported; `drawMap2` is an unused prototype and is not ported |
 | Docker and deployment | Not started |
-| Frontend | In progress: Jinja + HTMX + Alpine on Pico.css; shell, login, browsing, reagent, reagent type, container, well, prep, sequence, feature, and oligo forms, plus restriction, assembly, reading frame, vector map, primer map, and oligo map views |
+| Frontend | In progress: Jinja + HTMX + Alpine on Pico.css; shell, login, browsing, reagent, reagent type, container, well, prep, sequence, feature, and oligo forms, restriction, assembly, reading frame, vector map, primer map, and oligo map views, and ADMIN-gated user administration |
 
 The full checklist of scientific ports is section 13 of the formal plan.
 
@@ -60,7 +60,7 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 329 tests and all pass.
+The suite has 336 tests and all pass.
 
 ## Documentation
 

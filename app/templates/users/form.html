@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}{{ "Edit" if user else "New" }} user · ReagentVault{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('web.list_users') }}">← Users</a></p>
+<h1>{{ "Edit" if user else "New" }} user</h1>
+
+{% if error %}
+<p class="error" role="alert">{{ error }}</p>
+{% endif %}
+
+<form method="post"
+      action="{{ url_for('web.update_user', user_id=user.id) if user else url_for('web.create_user') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <label>
+    Email
+    <input type="email" name="email" value="{{ form['email'] or '' }}" maxlength="255" required autofocus>
+  </label>
+
+  <div class="grid">
+    <label>
+      {{ "New password (leave empty to keep)" if user else "Password" }}
+      <input type="password" name="password" autocomplete="new-password">
+    </label>
+    <label>
+      Confirm password
+      <input type="password" name="password_confirm" autocomplete="new-password">
+    </label>
+  </div>
+
+  <label>
+    <input type="checkbox" name="admin" {% if form['admin'] %}checked{% endif %}>
+    Administrator (can manage users)
+  </label>
+
+  <button type="submit">{{ "Save" if user else "Create" }}</button>
+</form>
+{% endblock %}

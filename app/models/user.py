@@ -7,7 +7,7 @@ Direction of control: the class maps onto the ``user`` table; services and API
 layers read and write instances through it.
 
 Known gaps: no password policy, no email verification, and no lab scoping are
-applied yet.
+applied yet. The optional role assignment lives in the ``UserRole`` model.
 """
 
 from datetime import datetime, timezone
@@ -31,6 +31,8 @@ class User(db.Model):
         onupdate=lambda: datetime.now(timezone.utc),
     )
 
+    role = db.relationship("UserRole", back_populates="user", uselist=False, cascade="all, delete-orphan")
+
     def __repr__(self) -> str:
         """Return a human readable representation of this user."""
         return f"<User id={self.id} email={self.email}>"
@@ -45,6 +47,7 @@ class User(db.Model):
         return {
             "id": self.id,
             "email": self.email,
+            "role": self.role.role if self.role else "USER",
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }

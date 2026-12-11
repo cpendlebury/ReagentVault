@@ -35,6 +35,7 @@ Resolved:
 | SQL injection | No raw SQL. Queries use the SQLAlchemy ORM with bound parameters. | By construction. |
 | Password hash exposure | `User.to_dict` omits `password_hash`. | `test_auth.py` |
 | Uniform 401 responses | Unauthenticated API requests return JSON 401. | `test_auth.py` |
+| Admin-gated user administration | Web user pages check for the ADMIN role through `UserRole`; other signed-in users get 403. The signed-in account cannot delete itself. | `test_web_users.py` |
 
 ## Not implemented
 
@@ -47,8 +48,9 @@ plan, section 2 and section 12.
   and `SESSION_COOKIE_SAMESITE` (S4).
 - Removing the development secret fallback (S3). The application should refuse
   to start without `REAGENTVAULT_SECRET_KEY` outside development.
-- An administrator role and a user management endpoint. Accounts are currently
-  created only by someone with command-line access to the server.
+- Per-lab access control. A global ADMIN role and ADMIN-gated user
+  administration now exist, but there is no project or lab scoping, so every
+  authenticated user still sees every reagent record.
 - Lab-level access control. Every authenticated user currently sees every
   record. The legacy model had reader, writer, creator, and admin levels per
   project and lab; none is ported yet.

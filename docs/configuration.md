@@ -84,6 +84,18 @@ server and the database.
 Do not pass the password as an argument or in a script. Pipe-driven input
 echoes in some terminals, so use an interactive shell.
 
+Add `--admin` to grant the ADMIN role, which unlocks the Users pages in the web
+UI:
+
+```bash
+flask --app app create-user you@example.com --admin
+flask --app app set-user-role you@example.com ADMIN   # change an existing account
+flask --app app set-user-role you@example.com USER    # remove the role
+```
+
+The ADMIN role is global. It does not add laboratory or project scoping, which
+does not exist yet.
+
 ## Running the tests
 
 ```bash
@@ -91,7 +103,7 @@ python3 -m pytest -q
 ```
 
 The suite uses an in-memory database and needs no configuration. At the time
-of writing it contains 329 tests and all pass. Most tests run with CSRF
+of writing it contains 336 tests and all pass. Most tests run with CSRF
 disabled through `TestingConfig`; `tests/test_csrf_and_cli.py` runs the token
 flow with CSRF enabled. See `docs/development.md`.
 

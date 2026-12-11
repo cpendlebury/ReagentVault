@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+
+{% block title %}Forbidden · ReagentVault{% endblock %}
+
+{% block content %}
+<h1>Forbidden</h1>
+<p>Your account does not have access to this page. User administration needs the ADMIN role.</p>
+<p><a href="{{ url_for('web.list_reagents') }}">Back to reagents</a></p>
+{% endblock %}

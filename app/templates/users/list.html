@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Users · ReagentVault{% endblock %}
+
+{% block content %}
+<h1>Users</h1>
+
+<p><a role="button" href="{{ url_for('web.new_user') }}">New user</a></p>
+
+<table>
+  <thead>
+    <tr>
+      <th scope="col">ID</th>
+      <th scope="col">Email</th>
+      <th scope="col">Role</th>
+      <th scope="col">Created</th>
+      <th scope="col">Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for user in users %}
+    <tr>
+      <td>{{ user.id }}</td>
+      <td>{{ user.email }}</td>
+      <td>{{ user.role.role if user.role else "USER" }}</td>
+      <td>{{ user.created_at.isoformat() if user.created_at else "—" }}</td>
+      <td class="actions">
+        <a href="{{ url_for('web.edit_user', user_id=user.id) }}">Edit</a>
+        {% if user.id != session.get('user_id') %}
+        <form method="post" action="{{ url_for('web.delete_user', user_id=user.id) }}"
+              x-data @submit="if (!confirm('Delete this user?')) $event.preventDefault()">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="secondary outline">Delete</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -24,6 +24,9 @@
           <li><a href="{{ url_for('web.list_containers') }}">Containers</a></li>
           <li><a href="{{ url_for('web.list_preps') }}">Preps</a></li>
           <li><a href="{{ url_for('web.list_oligos') }}">Oligos</a></li>
+          {% if current_role == 'ADMIN' %}
+          <li><a href="{{ url_for('web.list_users') }}">Users</a></li>
+          {% endif %}
           <li>
             <form method="post" action="{{ url_for('web.logout') }}" class="inline-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

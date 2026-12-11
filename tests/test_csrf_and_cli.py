@@ -166,6 +166,33 @@ def test_create_user_command_creates_a_usable_account(app):
         assert UserService().authenticate("cli@example.com", "cli-password-123") is not None
 
 
+def test_create_user_command_with_admin_role(app):
+    """The --admin flag grants the role that unlocks user administration."""
+    runner = app.test_cli_runner()
+    result = runner.invoke(
+        args=["create-user", "admin-cli@example.com", "--admin"],
+        input="cli-password-123\ncli-password-123\n",
+    )
+    assert result.exit_code == 0, result.output
+
+    with app.app_context():
+        user = UserService().get_user_by_email("admin-cli@example.com")
+        assert UserService().is_admin(user.id)
+
+
+def test_set_user_role_command(app):
+    """The role command changes a role and rejects an unknown one."""
+    runner = app.test_cli_runner()
+    granted = runner.invoke(args=["set-user-role", "csrf@example.com", "ADMIN"])
+    assert granted.exit_code == 0, granted.output
+
+    with app.app_context():
+        assert UserService().is_admin(UserService().get_user_by_email("csrf@example.com").id)
+
+    refused = runner.invoke(args=["set-user-role", "csrf@example.com", "SUPERUSER"])
+    assert refused.exit_code != 0
+
+
 def test_create_user_command_rejects_duplicate_email(app):
     """The command exits non-zero when the email is already registered."""
     runner = app.test_cli_runner()

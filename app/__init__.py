@@ -48,6 +48,19 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
     csrf = CSRFProtect()
     csrf.init_app(app)
 
+    @app.context_processor
+    def inject_current_user():
+        """Expose the signed-in user and role to every rendered template.
+
+        :return: dictionary with current_user and current_role; both are None
+            or absent values when no user is signed in.
+        """
+        user = UserService().get_user(session.get("user_id"))
+        role = None
+        if user is not None:
+            role = user.role.role if user.role is not None else "USER"
+        return {"current_user": user, "current_role": role}
+
     @app.before_request
     def enforce_api_authentication():
         """Require a session user for API data paths other than health and auth.
@@ -66,6 +79,16 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
     def handle_unauthorized(error):
         """Map unauthorized conditions to a JSON error response."""
         return jsonify(error="Authentication required."), 401
+
+    @app.errorhandler(403)
+    def handle_forbidden(error):
+        """Map forbidden requests to a JSON or HTML error response.
+
+        :return: JSON body for /api paths, the 403 template otherwise.
+        """
+        if request.path.startswith("/api/"):
+            return jsonify(error="Forbidden."), 403
+        return render_template("errors/403.html"), 403
 
     @app.errorhandler(404)
     def handle_not_found(error):
@@ -107,21 +130,46 @@ def create_app(config_object: str = "app.config.Configuration") -> Flask:
 
     @app.cli.command("create-user")
     @click.argument("email")
-    def create_user(email: str):
+    @click.option("--admin", is_flag=True, help="Grant the ADMIN role.")
+    def create_user(email: str, admin: bool):
         """Create a user account, prompting for the password without echo.
 
         The password is never accepted as an argument, so it does not appear
         in shell history or the process list. The password must be at least 8
-        characters and must be entered twice.
+        characters and must be entered twice. With --admin the account can
+        manage users from the web UI.
 
         :failure: exits with a non-zero status when the email is invalid or
             already registered, or when the password is too short.
         """
         password = click.prompt("Password", hide_input=True, confirmation_prompt=True)
+        service = UserService()
         try:
-            user = UserService().create_user(email=email, password=password)
+            user = service.create_user(email=email, password=password)
+            if admin:
+                service.set_user_role(user.id, "ADMIN")
         except ValueError as error:
             raise click.ClickException(str(error))
-        click.echo(f"Created user {user.email}.")
+        suffix = " with the ADMIN role" if admin else ""
+        click.echo(f"Created user {user.email}{suffix}.")
+
+    @app.cli.command("set-user-role")
+    @click.argument("email")
+    @click.argument("role")
+    def set_user_role(email: str, role: str):
+        """Set the role of an existing account (ADMIN or USER).
+
+        :failure: exits with a non-zero status when the user does not exist or
+            the role is unknown.
+        """
+        service = UserService()
+        user = service.get_user_by_email(email)
+        if user is None:
+            raise click.ClickException(f"User '{email}' does not exist.")
+        try:
+            service.set_user_role(user.id, role)
+        except ValueError as error:
+            raise click.ClickException(str(error))
+        click.echo(f"Set role of {user.email} to {role.strip().upper()}.")
 
     return app

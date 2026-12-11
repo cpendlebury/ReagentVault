@@ -34,7 +34,7 @@ computation with no database access.
 | `app/config.py` | `Configuration` (production base) and `TestingConfig` (in-memory SQLite, CSRF disabled). |
 | `app/db.py` | The shared `SQLAlchemy()` instance. Models import `db` from here. |
 | `app/api/` | Blueprint `api` at `/api`, with one module per resource group. |
-| `app/web/` | Blueprint `web` at `/`, with the login guard, the HTML pages, the write forms for reagents, reagent types, containers, wells, preps, sequences, sequence features, and oligo profiles, the restriction, assembly, reading frame, and vector map views, and the primer map and oligo map views. |
+| `app/web/` | Blueprint `web` at `/`, with the login guard, the HTML pages, the write forms for reagents, reagent types, containers, wells, preps, sequences, sequence features, and oligo profiles, the restriction, assembly, reading frame, and vector map views, the primer map and oligo map views, and the ADMIN-gated user administration. |
 | `app/templates/` | Jinja templates: the base layout, login, reagent pages, and error pages. |
 | `app/static/` | Vendored Pico.css, HTMX, and Alpine.js under `vendor/`, plus the application stylesheet. |
 | `app/models/` | ORM models: `ReagentType`, `Reagent`, `Chemical`, `Container`, `Well`, `Prep`, `Sequence`, `SequenceFeatureRecord`, `Oligo`, `User`. |
@@ -77,7 +77,7 @@ Services do not build HTTP responses.
 |---|---|
 | `ReagentService` | Reagent types, reagents, chemical safety records. |
 | `LocationService` | Containers, wells, preps. |
-| `UserService` | User creation, lookup, credential check. |
+| `UserService` | User creation, lookup, credential check, role assignment, and account administration (list, email change, password reset, delete). |
 | `SequenceService` | DNA and protein calculations, the sequence feature model, restriction analysis and map output, reading frames and splice ORFs, vector assembly (LoxP, non-recombinant, hybrid, Gateway), primer and oligo content, and GenBank and FASTA content. No database state. |
 | `SequenceStoreService` | Stored sequences and features: validation of type, IUPAC alphabet, role, coordinates, and feature taxonomy; persistence; conversion of stored features to `SequenceFeature`; dispatch of a stored sequence to `SequenceService` for its computed properties; assembly inputs; restriction analysis; and GenBank and FASTA export content. |
 | `OligoService` | Oligo profiles of reagents, the sequencing oligo selection, the sequencing primer map, and the drawn oligo map PDF. |
@@ -98,7 +98,8 @@ are declared on both sides with `back_populates`.
 | `Sequence` | `sequence` | belongs to `Reagent` (deleted with it); has many `SequenceFeatureRecord` (deleted with it); unique per reagent, type, and role |
 | `SequenceFeatureRecord` | `sequence_feature` | belongs to `Sequence` (deleted with it) |
 | `Oligo` | `oligo` | belongs to `Reagent` (deleted with it); one profile per reagent |
-| `User` | `user` | none |
+| `User` | `user` | has one optional `UserRole` (deleted with it) |
+| `UserRole` | `user_role` | belongs to `User`; ADMIN or USER, absent means USER |
 
 General reagent and container properties are stored in a JSON column named
 `properties_json`. Sequence text is not: it has its own table, because it is
