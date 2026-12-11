@@ -43,7 +43,7 @@ this document.
 | `403` | Authenticated but no active project, or the access level does not allow the write. The body is `{"error": "..."}`. |
 | `429` | Too many failed login attempts. The body names the wait in seconds. |
 | `404` | Record not found, a record outside the active project, or an unknown route. |
-| `500` (HTML) | Unhandled exception. See defect A3 for inputs known to cause this. |
+| `500` (HTML) | Unhandled exception; no known input triggers one at this revision. |
 
 ## Health
 
@@ -135,7 +135,7 @@ Fields: `id`, `name`, `project_id`, `reagent_type_id`, `status`, `description`,
 |---|---|---|---|
 | GET | `/api/reagents/{id}/chemicals` | `200` | `404` for an unknown reagent id. |
 | POST | `/api/reagents/{id}/chemicals` | `201` | Body: `name` (required, at most 255 characters), `cas_number`, `msds_url`, `hazard_class`, `notes`. `404` if the reagent is absent. |
-| DELETE | `/api/reagents/{id}/chemicals/{chemical_id}` | `204` | Does not check that the chemical belongs to the reagent in the path. See defect A1. |
+| DELETE | `/api/reagents/{id}/chemicals/{chemical_id}` | `204` | `404` when the chemical does not belong to the reagent in the path. |
 
 `msds_url` must be an absolute `http` or `https` URL; any other scheme is refused with `400`, and the web page links only that scheme.
 
@@ -284,7 +284,7 @@ Fields: `id`, `project_id`, `type`, `size`, `rows`, `cols`, `num_wells`,
 | GET | `/api/containers` | `200` | Ordered by id. |
 | POST | `/api/containers` | `201` | Body: `type` (required, at most 128 characters), `size`, `rows`, `cols`, `num_wells`, `name`, `description`, `status`, `properties`. `rows` and `cols` must be at least 1 when supplied. When both are supplied, `num_wells` is computed as `rows * cols`. |
 | GET | `/api/containers/{id}` | `200` | `404` if absent. |
-| PUT | `/api/containers/{id}` | `200` | Partial update. Changing `rows` or `cols` recomputes `num_wells` only when both are non-zero. See defect A5. |
+| PUT | `/api/containers/{id}` | `200` | Partial update. `rows` and `cols` are validated as positive integers, and changing either recomputes `num_wells` when both are known. |
 | DELETE | `/api/containers/{id}` | `204` | `400` if the container still holds wells. |
 
 ### Wells
@@ -295,7 +295,7 @@ Fields: `id`, `container_id`, `row_num`, `row_char`, `col`.
 |---|---|---|---|
 | GET | `/api/containers/{id}/wells` | `200` | Ordered by id. `404` for an unknown container. |
 | POST | `/api/containers/{id}/wells` | `201` | Body: `row_num` and `col`, both at least 1. `row_char` is derived: 1 is `A`, 26 is `Z`, 27 is `AA`. `400` on a duplicate position; `404` if the container is absent. |
-| DELETE | `/api/containers/{id}/wells/{well_id}` | `204` | Does not check that the well belongs to the container in the path. See defect A2. |
+| DELETE | `/api/containers/{id}/wells/{well_id}` | `204` | `404` when the well does not belong to the container in the path. |
 
 ## Preps
 
@@ -323,18 +323,17 @@ A user with no project gets `403` on project data routes. Labs, projects, and me
 
 ## Known defects
 
-These are verified against the running code. Each needs a fix and a test.
+None are open at this revision. The defects found in the first endpoint
+review are resolved and covered by tests:
 
-| ID | Defect | Effect |
-|---|---|---|
-| A1 | `DELETE /api/reagents/{id}/chemicals/{chemical_id}` ignores the reagent id. | A chemical can be deleted through the wrong reagent's path (verified: `204`). |
-| A2 | `DELETE /api/containers/{id}/wells/{well_id}` ignores the container id. | A well can be deleted through the wrong container's path (verified: `204`). |
-| A3 | Missing or non-integer `row_num`, `col`, `rows`, or `cols` raise `TypeError`. | `500` with an HTML body instead of `400` (verified for missing `row_num` and string `rows`). |
-| A5 | Container update recomputes `num_wells` only when both `rows` and `cols` are truthy, and does not validate them. | Stale or invalid well counts are possible after updates. |
-
-Resolved: A4 (the record scope guard returns `404` for an unknown parent) and
-A6 (prep create and update validate references in both the API and web
-routes).
+- A1: the nested chemical delete checks the reagent.
+- A2: the nested well delete checks the container.
+- A3: non-integer geometry and well coordinates return `400` with a JSON body.
+- A4: a nested list of an unknown parent returns `404`.
+- A5: container geometry is validated and the well count is derived from rows
+  and columns.
+- A6: prep create and update validate references in both the API and web
+  routes.
 
 Resolved in the CSRF and CLI change: the blocking defects S1 (no token source)
 and S2 (no way to create a user), and the non-JSON CSRF failure response.

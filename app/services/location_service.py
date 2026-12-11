@@ -19,6 +19,36 @@ from ..models import Container, Prep, Reagent, Well
 from .access_service import default_project_id
 
 
+def _optional_positive_int(value, field_name: str):
+    """Validate an optional positive integer field.
+
+    :param value: value from a request, or None.
+    :param field_name: label used in the error message.
+    :return: the integer, or None when absent.
+    :failure: raises ValueError when the value is not a positive integer.
+    """
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{field_name} must be a positive integer.")
+    return value
+
+
+def _positive_int(value, field_name: str) -> int:
+    """Validate a required positive integer field.
+
+    :param value: value from a request.
+    :param field_name: label used in the error message.
+    :return: the integer.
+    :failure: raises ValueError when the value is missing or not a positive
+        integer.
+    """
+    cleaned = _optional_positive_int(value, field_name)
+    if cleaned is None:
+        raise ValueError(f"{field_name} must be a positive integer.")
+    return cleaned
+
+
 class LocationService:
     """Coordinates the reagent storage location use cases exposed by the JSON API."""
 
@@ -64,10 +94,10 @@ class LocationService:
             raise ValueError("Container type must not be blank.")
         if len(clean_type) > 128:
             raise ValueError("Container type must not exceed 128 characters.")
-        if rows is not None and rows < 1:
-            raise ValueError("Container rows must be a positive integer.")
-        if cols is not None and cols < 1:
-            raise ValueError("Container cols must be a positive integer.")
+
+        rows = _optional_positive_int(rows, "Container rows")
+        cols = _optional_positive_int(cols, "Container cols")
+        num_wells = _optional_positive_int(num_wells, "Container num_wells")
 
         derived_num_wells = rows * cols if rows is not None and cols is not None else None
         resolved_num_wells = derived_num_wells if derived_num_wells is not None else num_wells
@@ -159,15 +189,21 @@ class LocationService:
                 raise ValueError("Container type must not exceed 128 characters.")
             container.type = new_type
 
-        for key in ("size", "rows", "cols", "num_wells", "name", "description", "status", "properties"):
+        for key in ("size", "name", "description", "status", "properties"):
             if key in updates:
                 setattr(container, f"{key}_json" if key == "properties" else key, updates[key])
 
-        if "rows" in updates or "cols" in updates:
-            new_rows = updates.get("rows")
-            new_cols = updates.get("cols")
-            if new_rows and new_cols:
-                container.num_wells = int(new_rows) * int(new_cols)
+        # Geometry is validated like on creation. A supplied well count is
+        # kept unless both rows and cols are known, since the product is the
+        # authoritative count then.
+        if "rows" in updates:
+            container.rows = _optional_positive_int(updates["rows"], "Container rows")
+        if "cols" in updates:
+            container.cols = _optional_positive_int(updates["cols"], "Container cols")
+        if "num_wells" in updates:
+            container.num_wells = _optional_positive_int(updates["num_wells"], "Container num_wells")
+        if ("rows" in updates or "cols" in updates) and container.rows is not None and container.cols is not None:
+            container.num_wells = container.rows * container.cols
 
         container.updated_at = datetime.now(timezone.utc)
         db.session.commit()
@@ -225,10 +261,8 @@ class LocationService:
         if container is None:
             return None
 
-        if row_num < 1:
-            raise ValueError("Well row_num must be a positive integer.")
-        if col < 1:
-            raise ValueError("Well col must be a positive integer.")
+        row_num = _positive_int(row_num, "Well row_num")
+        col = _positive_int(col, "Well col")
 
         existing = (
             db.session.query(Well)

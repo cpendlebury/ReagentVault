@@ -157,8 +157,9 @@ def delete_chemical_for_reagent(reagent_id: int, chemical_id: int):
 
     :return: empty response with HTTP 204 on success, HTTP 404 when absent.
     """
-    deleted = reagent_service.delete_chemical(chemical_id)
-    if not deleted:
-        return jsonify(error=f"Chemical {chemical_id} not found."), 404
+    chemical = reagent_service.get_chemical(chemical_id)
+    if chemical is None or chemical.reagent_id != reagent_id:
+        return jsonify(error=f"Chemical {chemical_id} not found on reagent {reagent_id}."), 404
 
+    reagent_service.delete_chemical(chemical_id)
     return "", 204

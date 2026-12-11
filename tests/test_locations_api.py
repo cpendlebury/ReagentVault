@@ -106,9 +106,58 @@ def test_update_container(client):
     assert updated.get_json()["item"]["name"] == "My plate"
 
 
+def test_container_geometry_is_validated_and_derived(client):
+    """Non-integer or non-positive geometry is a 400, and rows x cols wins (A3, A5)."""
+    bad_create = client.post("/api/containers", json={"type": "Plate", "rows": "abc"})
+    assert bad_create.status_code == 400
+    assert bad_create.is_json
+
+    zero = client.post("/api/containers", json={"type": "Plate", "cols": 0})
+    assert zero.status_code == 400
+
+    container = _create_container(client)
+    updated = client.put(f"/api/containers/{container['id']}", json={"rows": 4})
+    assert updated.status_code == 200
+    assert updated.get_json()["item"]["num_wells"] == 8
+
+    bad_update = client.put(f"/api/containers/{container['id']}", json={"rows": "abc"})
+    assert bad_update.status_code == 400
+    assert bad_update.is_json
+
+
 # ---------------------------------------------------------------------
 # Well endpoints
 # ---------------------------------------------------------------------
+
+
+def test_well_coordinates_are_validated(client):
+    """Missing or non-integer well coordinates are a 400, not a 500 (A3)."""
+    container = _create_container(client)
+
+    missing = client.post(f"/api/containers/{container['id']}/wells", json={})
+    assert missing.status_code == 400
+    assert missing.is_json
+
+    text = client.post(f"/api/containers/{container['id']}/wells", json={"row_num": "A", "col": 1})
+    assert text.status_code == 400
+    assert text.is_json
+
+
+def test_nested_well_delete_checks_the_container(client):
+    """A well cannot be deleted through another container's path (A2)."""
+    owner = _create_container(client)
+    other = _create_container(client)
+    well = client.post(
+        f"/api/containers/{owner['id']}/wells", json={"row_num": 1, "col": 1}
+    ).get_json()["item"]
+
+    wrong = client.delete(f"/api/containers/{other['id']}/wells/{well['id']}")
+    assert wrong.status_code == 404
+    assert LocationService().get_well(well["id"]) is not None
+
+    right = client.delete(f"/api/containers/{owner['id']}/wells/{well['id']}")
+    assert right.status_code == 204
+    assert LocationService().get_well(well["id"]) is None
 
 
 def test_create_and_delete_well(client):

@@ -239,6 +239,23 @@ def test_create_and_delete_chemical(client):
     assert missing.status_code == 404
 
 
+def test_nested_chemical_delete_checks_the_reagent(client):
+    """A chemical cannot be deleted through another reagent's path (A1)."""
+    reagent_type = _create_reagent_type(client, name="Vector")
+    owner = _create_reagent(client, name="owner", reagent_type_id=reagent_type["id"])
+    other = _create_reagent(client, name="other", reagent_type_id=reagent_type["id"])
+    chemical = client.post(f"/api/reagents/{owner['id']}/chemicals", json={"name": "DMSO"})
+    chemical_id = chemical.get_json()["item"]["id"]
+
+    wrong = client.delete(f"/api/reagents/{other['id']}/chemicals/{chemical_id}")
+    assert wrong.status_code == 404
+    assert ReagentService().get_chemical(chemical_id) is not None
+
+    right = client.delete(f"/api/reagents/{owner['id']}/chemicals/{chemical_id}")
+    assert right.status_code == 204
+    assert ReagentService().get_chemical(chemical_id) is None
+
+
 def test_chemical_msds_url_must_be_http(client):
     """Only absolute http and https MSDS URLs are stored."""
     reagent_type = _create_reagent_type(client, name="Vector")

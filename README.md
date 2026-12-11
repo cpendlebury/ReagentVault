@@ -61,7 +61,7 @@ Run the test suite with:
 python3 -m pytest -q
 ```
 
-The suite has 371 tests and all pass.
+The suite has 375 tests and all pass.
 
 ## Documentation
 
@@ -76,14 +76,9 @@ The suite has 371 tests and all pass.
 
 ## Known problems
 
-These are verified against the running code. None is fixed yet.
-
-1. **Nested delete ignores the parent id.** A chemical or well can be deleted
-   through the wrong reagent or container path (A1, A2).
-2. **Bad input can return `500`.** A missing or non-integer `row_num`, `col`,
-   `rows`, or `cols` raises an unhandled `TypeError` (A3).
-
-Details and the remaining defects are in `docs/api.md` and `docs/security.md`.
+No verified defects are open. Remaining limitations, such as in-process login
+counters in multi-worker deployments, are listed in `docs/api.md` and
+`docs/security.md`.
 
 ## Source material
 

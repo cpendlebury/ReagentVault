@@ -82,7 +82,11 @@ def update_container(container_id: int):
     :failure: HTTP 400 when the update is invalid, HTTP 404 when absent.
     """
     payload = request.get_json(silent=True) or {}
-    updated = location_service.update_container(container_id, updates=payload)
+    try:
+        updated = location_service.update_container(container_id, updates=payload)
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+
     if updated is None:
         return jsonify(error=f"Container {container_id} not found."), 404
 
@@ -154,10 +158,11 @@ def delete_well(container_id: int, well_id: int):
 
     :return: empty response with HTTP 204 on success, HTTP 404 when absent.
     """
-    deleted = location_service.delete_well(well_id)
-    if not deleted:
-        return jsonify(error=f"Well {well_id} not found."), 404
+    well = location_service.get_well(well_id)
+    if well is None or well.container_id != container_id:
+        return jsonify(error=f"Well {well_id} not found in container {container_id}."), 404
 
+    location_service.delete_well(well_id)
     return "", 204
 
 
