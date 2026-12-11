@@ -1,13 +1,13 @@
-"""Project member database model for ReagentVault.
+"""Lab member database model for ReagentVault.
 
-Role: persistence for the access a user has to one project: READ, WRITE, or
-ADMIN.
+Role: persistence for the access a user has to one laboratory: READ, WRITE, or
+ADMIN. Access applies to every project of the lab.
 
-Direction of control: the class maps onto the ``project_member`` table;
-services and API layers read and write instances through it.
+Direction of control: the class maps onto the ``lab_member`` table; services
+and API layers read and write instances through it.
 
-Known gaps: the access levels are global to the project; there is no per-record
-sharing, and no lab-level membership.
+Known gaps: the access level is global to the lab; there is no per-project
+override or per-record sharing.
 """
 
 from datetime import datetime, timezone
@@ -15,19 +15,19 @@ from datetime import datetime, timezone
 from ..db import db
 
 
-class ProjectMember(db.Model):
-    """The access level of one user in one project."""
+class LabMember(db.Model):
+    """The access level of one user in one lab."""
 
-    __tablename__ = "project_member"
+    __tablename__ = "lab_member"
     __table_args__ = (
-        db.UniqueConstraint("project_id", "user_id", name="uq_project_member"),
+        db.UniqueConstraint("lab_id", "user_id", name="uq_lab_member"),
     )
 
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
-    project_id = db.Column(db.Integer, db.ForeignKey("project.id"), nullable=False, index=True)
+    lab_id = db.Column(db.Integer, db.ForeignKey("lab.id"), nullable=False, index=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
     # READ can view, WRITE can also change records, ADMIN can also manage the
-    # project and its members. The access service validates the value.
+    # lab, its projects, and its members. The access service validates it.
     access_level = db.Column(db.String(16), nullable=False, default="READ")
     created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     updated_at = db.Column(
@@ -37,22 +37,22 @@ class ProjectMember(db.Model):
         onupdate=lambda: datetime.now(timezone.utc),
     )
 
-    project = db.relationship("Project", back_populates="members")
+    lab = db.relationship("Lab", back_populates="members")
     user = db.relationship("User", back_populates="memberships")
 
     def __repr__(self) -> str:
         """Return a human readable representation of this membership."""
-        return f"<ProjectMember project_id={self.project_id} user_id={self.user_id} level={self.access_level}>"
+        return f"<LabMember lab_id={self.lab_id} user_id={self.user_id} level={self.access_level}>"
 
     def to_dict(self) -> dict:
         """Serialize this membership to a JSON compatible dictionary.
 
-        :return: dictionary with the project, user, and access level.
+        :return: dictionary with the lab, user, and access level.
         :failure: none.
         """
         return {
             "id": self.id,
-            "project_id": self.project_id,
+            "lab_id": self.lab_id,
             "user_id": self.user_id,
             "access_level": self.access_level,
         }

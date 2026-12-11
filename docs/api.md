@@ -306,7 +306,7 @@ Fields: `id`, `project_id`, `name`, `reagent_id`, `well_id`, `status`,
 
 ## Scoping
 
-Records (reagents, containers, preps, and everything owned by them) belong to a project. Every API call runs in the **active project of the session**, and a record outside it returns `404`. Access levels are READ, WRITE, and ADMIN: writes need WRITE or ADMIN, and a global ADMIN bypasses membership. Reagent types are global taxonomy and are not scoped.
+Records (reagents, containers, preps, and everything owned by them) belong to a project. Every API call runs in the **active project of the session**, and a record outside it returns `404`. Access levels are READ, WRITE, and ADMIN, granted per lab and covering every project of that lab: writes need WRITE or ADMIN, and a global ADMIN bypasses membership. Reagent types are global taxonomy and are not scoped.
 
 The active project is chosen with:
 

@@ -24,7 +24,7 @@ is sound.
 | Authentication (login, logout, session guard) | Done |
 | CSRF protection | Done: token from `GET /api/auth/csrf`, sent in `X-CSRFToken` |
 | User creation | Done: `flask --app app create-user EMAIL [--admin]`, plus ADMIN-gated user pages in the web UI |
-| Labs, projects, and membership | Done in the web UI and JSON API: project switcher, READ/WRITE/ADMIN membership, and project-scoped records on both surfaces |
+| Labs, projects, and membership | Done in the web UI and JSON API: project switcher, per-lab READ/WRITE/ADMIN membership, and project-scoped records on both surfaces |
 | Login rate limiting, HTTPS, secure cookies | Not started |
 | DNA and RNA calculations (GC, MW, Tm, reverse complement, RNA MW) | Ported with documented conventions; RNA molecular weight matches Biopython exactly. RNA GC, uridine content, reverse complement, an mRNA ORF check, modified residues with a poly(A) tail and a caller-supplied cap, and template linearisation sites are added, not legacy |
 | Translation and peptide mass | Partly ported; parity not yet tested |

@@ -5,12 +5,12 @@
 {% block content %}
 <h1>Projects</h1>
 
-{% if current_role == 'ADMIN' %}
 <p class="actions">
+  {% if admin_labs %}
   <a role="button" href="{{ url_for('web.new_project') }}">New project</a>
-  <a role="button" class="secondary outline" href="{{ url_for('web.list_labs') }}">Manage labs</a>
+  {% endif %}
+  <a role="button" class="secondary outline" href="{{ url_for('web.list_labs') }}">Labs</a>
 </p>
-{% endif %}
 
 {% for lab, projects in grouped_projects.items() %}
 <h2>{{ lab.name }}</h2>

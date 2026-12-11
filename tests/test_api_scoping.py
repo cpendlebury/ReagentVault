@@ -30,7 +30,7 @@ def client(app):
         access = AccessService()
         lab = access.create_lab("API Lab")
         project = access.create_project(lab.id, "API Project")
-        access.add_member(project.id, user.id, "ADMIN")
+        access.add_member(lab.id, user.id, "ADMIN")
 
     test_client = app.test_client()
     response = test_client.post("/api/auth/login", json={"email": EMAIL, "password": PASSWORD})
@@ -73,12 +73,14 @@ def test_projects_list_and_select(client):
     assert items[0]["lab_name"] == "API Lab"
     assert items[0]["access_level"] == "ADMIN"
 
-    second = _project("Second Project")
+    # A project in another lab: the test user has no membership there yet.
+    second_lab = AccessService().create_lab("Second Lab")
+    second = AccessService().create_project(second_lab.id, "Second Project")
     refused = client.post("/api/projects/select", json={"project_id": second.id})
     assert refused.status_code == 404
 
     user = UserService().get_user_by_email(EMAIL)
-    AccessService().add_member(second.id, user.id, "READ")
+    AccessService().add_member(second.lab_id, user.id, "READ")
     selected = client.post("/api/projects/select", json={"project_id": second.id})
     assert selected.status_code == 200
     assert selected.get_json()["project_id"] == second.id
@@ -120,7 +122,7 @@ def test_write_requires_write_access(app):
     """READ membership allows reads and refuses every write."""
     project = _project("Read Only")
     reader = UserService().create_user(email="api-reader@example.com", password=PASSWORD)
-    AccessService().add_member(project.id, reader.id, "READ")
+    AccessService().add_member(project.lab_id, reader.id, "READ")
     reader_client = _login(app, "api-reader@example.com")
     reagent = ReagentService().create_reagent(name="read-only-reagent", project_id=project.id)
 

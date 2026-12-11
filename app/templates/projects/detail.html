@@ -9,15 +9,14 @@
 <table class="properties">
   <tbody>
     <tr><th scope="row">ID</th><td>{{ project.id }}</td></tr>
-    <tr><th scope="row">Lab</th><td>{{ project.lab.name }}</td></tr>
+    <tr><th scope="row">Lab</th><td><a href="{{ url_for('web.lab_detail', lab_id=project.lab_id) }}">{{ project.lab.name }}</a></td></tr>
     <tr><th scope="row">Status</th><td>{{ project.status }}</td></tr>
     <tr><th scope="row">Description</th><td>{{ project.description or "—" }}</td></tr>
-    <tr><th scope="row">Your access</th><td>{{ current_access or "none" }}</td></tr>
   </tbody>
 </table>
 
 <div class="actions">
-  {% if project.id != current_project_id %}
+  {% if project.id != current_project.id %}
   <a role="button" href="{{ url_for('web.select_project', project_id=project.id) }}">Make active</a>
   {% endif %}
   {% if can_admin %}
@@ -32,61 +31,6 @@
   {% endif %}
 </div>
 
-{% if can_admin %}
-<h2>Members</h2>
-{% if members %}
-<table>
-  <thead>
-    <tr><th scope="col">User</th><th scope="col">Level</th><th scope="col">Actions</th></tr>
-  </thead>
-  <tbody>
-    {% for member in members %}
-    <tr>
-      <td>{{ member.user.email }}</td>
-      <td>
-        <form method="post" action="{{ url_for('web.update_project_member', project_id=project.id, member_id=member.id) }}" class="inline-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <select name="access_level" x-data @change="$el.form.submit()">
-            {% for level in access_levels %}
-            <option value="{{ level }}" {% if member.access_level == level %}selected{% endif %}>{{ level }}</option>
-            {% endfor %}
-          </select>
-          <noscript><button type="submit" class="secondary outline">Save</button></noscript>
-        </form>
-      </td>
-      <td class="actions">
-        <form method="post" action="{{ url_for('web.delete_project_member', project_id=project.id, member_id=member.id) }}"
-              x-data @submit="if (!confirm('Remove this member?')) $event.preventDefault()">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="secondary outline">Remove</button>
-        </form>
-      </td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-{% else %}
-<p>No members yet.</p>
-{% endif %}
-
-<h3>Add member</h3>
-<form method="post" action="{{ url_for('web.add_project_member', project_id=project.id) }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <div class="grid">
-    <label>
-      User email
-      <input type="email" name="email" required>
-    </label>
-    <label>
-      Access level
-      <select name="access_level">
-        {% for level in access_levels %}
-        <option value="{{ level }}" {% if level == 'READ' %}selected{% endif %}>{{ level }}</option>
-        {% endfor %}
-      </select>
-    </label>
-  </div>
-  <button type="submit">Add member</button>
-</form>
-{% endif %}
+<p>Access is granted per lab. Membership is managed on the
+  <a href="{{ url_for('web.lab_detail', lab_id=project.lab_id) }}">lab page</a>.</p>
 {% endblock %}

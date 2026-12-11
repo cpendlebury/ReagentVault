@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+
+{% block title %}{{ lab.name }} · ReagentVault{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('web.list_labs') }}">← Labs</a></p>
+<h1>{{ lab.name }}</h1>
+
+<table class="properties">
+  <tbody>
+    <tr><th scope="row">ID</th><td>{{ lab.id }}</td></tr>
+    <tr><th scope="row">Status</th><td>{{ lab.status }}</td></tr>
+    <tr><th scope="row">Description</th><td>{{ lab.description or "—" }}</td></tr>
+    <tr><th scope="row">Your access</th><td>{{ current_access or "none" }}</td></tr>
+  </tbody>
+</table>
+
+<div class="actions">
+  {% if can_admin %}
+  <a role="button" href="{{ url_for('web.edit_lab', lab_id=lab.id) }}">Edit lab</a>
+  {% endif %}
+  {% if current_role == 'ADMIN' %}
+  <form method="post" action="{{ url_for('web.delete_lab', lab_id=lab.id) }}"
+        x-data @submit="if (!confirm('Delete this lab?')) $event.preventDefault()">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="secondary outline">Delete lab</button>
+  </form>
+  {% endif %}
+</div>
+
+<h2>Projects</h2>
+{% if can_admin %}
+<p><a role="button" href="{{ url_for('web.new_project') }}">New project</a></p>
+{% endif %}
+
+{% if projects %}
+<table>
+  <thead>
+    <tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Actions</th></tr>
+  </thead>
+  <tbody>
+    {% for project in projects %}
+    <tr>
+      <td>{{ project.id }}</td>
+      <td><a href="{{ url_for('web.project_detail', project_id=project.id) }}">{{ project.name }}</a></td>
+      <td>{{ project.status }}</td>
+      <td class="actions">
+        {% if project.id != current_project.id %}
+        <a href="{{ url_for('web.select_project', project_id=project.id) }}">Make active</a>
+        {% endif %}
+        <a href="{{ url_for('web.project_detail', project_id=project.id) }}">Open</a>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No projects in this lab yet.</p>
+{% endif %}
+
+<h2>Members</h2>
+{% if members %}
+<table>
+  <thead>
+    <tr><th scope="col">User</th><th scope="col">Level</th>{% if can_admin %}<th scope="col">Actions</th>{% endif %}</tr>
+  </thead>
+  <tbody>
+    {% for member in members %}
+    <tr>
+      <td>{{ member.user.email }}</td>
+      <td>
+        {% if can_admin %}
+        <form method="post" action="{{ url_for('web.update_lab_member', lab_id=lab.id, member_id=member.id) }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <select name="access_level" x-data @change="$el.form.submit()">
+            {% for level in access_levels %}
+            <option value="{{ level }}" {% if member.access_level == level %}selected{% endif %}>{{ level }}</option>
+            {% endfor %}
+          </select>
+          <noscript><button type="submit" class="secondary outline">Save</button></noscript>
+        </form>
+        {% else %}
+        {{ member.access_level }}
+        {% endif %}
+      </td>
+      {% if can_admin %}
+      <td class="actions">
+        <form method="post" action="{{ url_for('web.delete_lab_member', lab_id=lab.id, member_id=member.id) }}"
+              x-data @submit="if (!confirm('Remove this member?')) $event.preventDefault()">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="secondary outline">Remove</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No members yet. A global administrator can always reach the lab.</p>
+{% endif %}
+
+{% if can_admin %}
+<h3>Add member</h3>
+<form method="post" action="{{ url_for('web.add_lab_member', lab_id=lab.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="grid">
+    <label>
+      User email
+      <input type="email" name="email" required>
+    </label>
+    <label>
+      Access level
+      <select name="access_level">
+        {% for level in access_levels %}
+        <option value="{{ level }}" {% if level == 'READ' %}selected{% endif %}>{{ level }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+  <button type="submit">Add member</button>
+</form>
+{% endif %}
+{% endblock %}

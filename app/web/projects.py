@@ -1,9 +1,9 @@
 """Web lab and project administration pages for ReagentVault.
 
-Role: lists the projects a user can read, switches the active project, and
-manages labs, projects, and project membership. Global ADMIN users manage labs
-and create or delete projects; project ADMIN users manage their project and its
-members.
+Role: lists and switches projects, and manages labs, projects, and lab
+membership. Access is granted per lab, so one membership covers every project
+of that lab. A global ADMIN manages everything; a lab ADMIN manages the
+members, projects, and details of their own lab.
 
 Direction of control: form values arrive here, AccessService validates them,
 and the templates render the result. Successful writes redirect.
@@ -31,6 +31,27 @@ def _require_global_admin():
         abort(403)
 
 
+def _can_admin_lab(lab_id: int) -> bool:
+    """Return True when the signed-in user may administer a lab.
+
+    :param lab_id: lab identifier.
+    :return: True for a lab ADMIN or a global ADMIN.
+    """
+    return access_service.lab_access_level(session.get("user_id"), lab_id) == "ADMIN"
+
+
+def _admin_labs() -> list:
+    """List the labs the signed-in user may administer.
+
+    :return: all labs for a global ADMIN, the ADMIN labs otherwise.
+    """
+    return [
+        lab
+        for lab in access_service.readable_labs(session.get("user_id"))
+        if _can_admin_lab(lab.id)
+    ]
+
+
 def _readable_project_or_404(project_id: int):
     """Fetch a project the signed-in user may read.
 
@@ -49,7 +70,7 @@ def _admin_project_or_404(project_id: int):
 
     :param project_id: project identifier.
     :return: the Project.
-    :failure: HTTP 404 when absent, HTTP 403 without ADMIN access.
+    :failure: HTTP 404 when absent, HTTP 403 without ADMIN access to its lab.
     """
     project = access_service.get_project(project_id)
     if project is None:
@@ -57,6 +78,34 @@ def _admin_project_or_404(project_id: int):
     if not access_service.can_admin(session.get("user_id"), project.id):
         abort(403)
     return project
+
+
+def _readable_lab_or_404(lab_id: int):
+    """Fetch a lab the signed-in user may read.
+
+    :param lab_id: lab identifier.
+    :return: the Lab.
+    :failure: HTTP 404 when it is absent or unreadable.
+    """
+    lab = access_service.get_lab(lab_id)
+    if lab is None or not access_service.lab_access_level(session.get("user_id"), lab.id):
+        abort(404)
+    return lab
+
+
+def _admin_lab_or_404(lab_id: int):
+    """Fetch a lab the signed-in user may administer.
+
+    :param lab_id: lab identifier.
+    :return: the Lab.
+    :failure: HTTP 404 when absent, HTTP 403 without ADMIN access.
+    """
+    lab = access_service.get_lab(lab_id)
+    if lab is None:
+        abort(404)
+    if not _can_admin_lab(lab.id):
+        abort(403)
+    return lab
 
 
 # ---------------------------------------------------------------------
@@ -79,6 +128,7 @@ def list_projects():
         "projects/list.html",
         grouped_projects=grouped,
         current_project_id=session.get("project_id"),
+        admin_labs=_admin_labs(),
     ), 200
 
 
@@ -97,19 +147,17 @@ def select_project():
 
 
 # ---------------------------------------------------------------------
-# Labs, managed by global administrators
+# Labs
 # ---------------------------------------------------------------------
 
 
 @web.get("/labs")
 def list_labs():
-    """List all labs.
+    """List the labs the signed-in user can read.
 
     :return: the lab list page.
-    :failure: HTTP 403 for non-administrators.
     """
-    _require_global_admin()
-    return render_template("labs/list.html", labs=access_service.list_labs()), 200
+    return render_template("labs/list.html", labs=access_service.readable_labs(session.get("user_id"))), 200
 
 
 @web.get("/labs/new")
@@ -149,18 +197,33 @@ def create_lab():
     return redirect(url_for("web.list_labs"))
 
 
+@web.get("/labs/<int:lab_id>")
+def lab_detail(lab_id: int):
+    """Render the detail page of one lab with its projects and members.
+
+    :return: the detail page.
+    :failure: HTTP 404 when the lab is absent or unreadable.
+    """
+    lab = _readable_lab_or_404(lab_id)
+    return render_template(
+        "labs/detail.html",
+        lab=lab,
+        projects=access_service.list_projects(lab_id=lab.id),
+        members=access_service.list_members(lab.id),
+        can_admin=_can_admin_lab(lab.id),
+        access_levels=ACCESS_LEVELS,
+        current_access=access_service.lab_access_level(session.get("user_id"), lab.id),
+    ), 200
+
+
 @web.get("/labs/<int:lab_id>/edit")
 def edit_lab(lab_id: int):
     """Render the edit form of one lab.
 
     :return: the filled form page.
-    :failure: HTTP 403 for non-administrators, HTTP 404 when absent.
+    :failure: HTTP 403 without ADMIN access, HTTP 404 when absent.
     """
-    _require_global_admin()
-    lab = access_service.get_lab(lab_id)
-    if lab is None:
-        abort(404)
-
+    lab = _admin_lab_or_404(lab_id)
     form = {"name": lab.name, "description": lab.description or "", "status": lab.status}
     return render_template("labs/form.html", lab=lab, form=form, error=None), 200
 
@@ -169,14 +232,10 @@ def edit_lab(lab_id: int):
 def update_lab(lab_id: int):
     """Apply the edit form of one lab.
 
-    :return: a redirect to the list on success, or the form with the error.
-    :failure: HTTP 403 for non-administrators, HTTP 404 when absent.
+    :return: a redirect to the lab on success, or the form with the error.
+    :failure: HTTP 403 without ADMIN access, HTTP 404 when absent.
     """
-    _require_global_admin()
-    lab = access_service.get_lab(lab_id)
-    if lab is None:
-        abort(404)
-
+    _admin_lab_or_404(lab_id)
     form = {
         "name": request.form.get("name", ""),
         "description": request.form.get("description", ""),
@@ -192,10 +251,11 @@ def update_lab(lab_id: int):
             },
         )
     except ValueError as error:
+        lab = access_service.get_lab(lab_id)
         return render_template("labs/form.html", lab=lab, form=form, error=str(error)), 200
 
     flash("Lab updated.")
-    return redirect(url_for("web.list_labs"))
+    return redirect(url_for("web.lab_detail", lab_id=lab_id))
 
 
 @web.post("/labs/<int:lab_id>/delete")
@@ -210,13 +270,79 @@ def delete_lab(lab_id: int):
         deleted = access_service.delete_lab(lab_id)
     except ValueError as error:
         flash(str(error))
-        return redirect(url_for("web.list_labs"))
+        return redirect(url_for("web.lab_detail", lab_id=lab_id))
 
     if not deleted:
         abort(404)
 
     flash("Lab deleted.")
     return redirect(url_for("web.list_labs"))
+
+
+# ---------------------------------------------------------------------
+# Lab membership
+# ---------------------------------------------------------------------
+
+
+@web.post("/labs/<int:lab_id>/members")
+def add_lab_member(lab_id: int):
+    """Add a user to a lab by email address.
+
+    :return: a redirect to the lab.
+    :failure: HTTP 403 without ADMIN access, HTTP 404 when the lab is absent.
+    """
+    lab = _admin_lab_or_404(lab_id)
+    email = request.form.get("email", "")
+    user = user_service.get_user_by_email(email)
+    if user is None:
+        flash(f"User '{email}' does not exist.")
+        return redirect(url_for("web.lab_detail", lab_id=lab.id))
+
+    try:
+        access_service.add_member(lab.id, user.id, request.form.get("access_level", "READ"))
+    except ValueError as error:
+        flash(str(error))
+    else:
+        flash(f"Added {user.email} to the lab.")
+    return redirect(url_for("web.lab_detail", lab_id=lab.id))
+
+
+@web.post("/labs/<int:lab_id>/members/<int:member_id>")
+def update_lab_member(lab_id: int, member_id: int):
+    """Change the access level of a lab membership.
+
+    :return: a redirect to the lab.
+    :failure: HTTP 403 without ADMIN access, HTTP 404 when absent.
+    """
+    lab = _admin_lab_or_404(lab_id)
+    member = access_service.get_member(member_id)
+    if member is None or member.lab_id != lab.id:
+        abort(404)
+
+    try:
+        access_service.update_member(member_id, request.form.get("access_level", ""))
+    except ValueError as error:
+        flash(str(error))
+    else:
+        flash("Access level updated.")
+    return redirect(url_for("web.lab_detail", lab_id=lab.id))
+
+
+@web.post("/labs/<int:lab_id>/members/<int:member_id>/delete")
+def delete_lab_member(lab_id: int, member_id: int):
+    """Remove a membership from a lab.
+
+    :return: a redirect to the lab.
+    :failure: HTTP 403 without ADMIN access, HTTP 404 when absent.
+    """
+    lab = _admin_lab_or_404(lab_id)
+    member = access_service.get_member(member_id)
+    if member is None or member.lab_id != lab.id:
+        abort(404)
+
+    access_service.remove_member(member_id)
+    flash("Member removed.")
+    return redirect(url_for("web.lab_detail", lab_id=lab.id))
 
 
 # ---------------------------------------------------------------------
@@ -229,13 +355,15 @@ def new_project():
     """Render the create form for a project.
 
     :return: the empty form page.
-    :failure: HTTP 403 for non-administrators.
+    :failure: HTTP 403 when the user administers no lab.
     """
-    _require_global_admin()
+    labs = _admin_labs()
+    if not labs:
+        abort(403)
     return render_template(
         "projects/form.html",
         project=None,
-        labs=access_service.list_labs(),
+        labs=labs,
         form={"status": "ACTIVE"},
         error=None,
     ), 200
@@ -246,9 +374,12 @@ def create_project():
     """Create a project from the submitted form.
 
     :return: a redirect to the project, or the form with the error.
-    :failure: HTTP 403 for non-administrators.
+    :failure: HTTP 403 when the user administers no lab.
     """
-    _require_global_admin()
+    labs = _admin_labs()
+    if not labs:
+        abort(403)
+
     form = {
         "lab_id": request.form.get("lab_id", ""),
         "name": request.form.get("name", ""),
@@ -257,6 +388,8 @@ def create_project():
     }
     try:
         lab_id = int(form["lab_id"])
+        if not _can_admin_lab(lab_id):
+            raise ValueError("You cannot add projects to that lab.")
         project = access_service.create_project(
             lab_id=lab_id,
             name=form["name"],
@@ -267,7 +400,7 @@ def create_project():
         return render_template(
             "projects/form.html",
             project=None,
-            labs=access_service.list_labs(),
+            labs=labs,
             form=form,
             error=str(error) or "Choose a lab.",
         ), 200
@@ -278,21 +411,16 @@ def create_project():
 
 @web.get("/projects/<int:project_id>")
 def project_detail(project_id: int):
-    """Render the detail page of one project with its members.
+    """Render the detail page of one project.
 
     :return: the detail page.
     :failure: HTTP 404 when the project is absent or unreadable.
     """
     project = _readable_project_or_404(project_id)
-    can_admin = access_service.can_admin(session.get("user_id"), project.id)
-    members = access_service.list_members(project.id) if can_admin else []
-
     return render_template(
         "projects/detail.html",
         project=project,
-        can_admin=can_admin,
-        members=members,
-        access_levels=ACCESS_LEVELS,
+        can_admin=access_service.can_admin(session.get("user_id"), project.id),
     ), 200
 
 
@@ -374,69 +502,3 @@ def delete_project(project_id: int):
 
     flash("Project deleted.")
     return redirect(url_for("web.list_projects"))
-
-
-# ---------------------------------------------------------------------
-# Project membership
-# ---------------------------------------------------------------------
-
-
-@web.post("/projects/<int:project_id>/members")
-def add_project_member(project_id: int):
-    """Add a user to a project by email address.
-
-    :return: a redirect to the project.
-    :failure: HTTP 404 when absent, HTTP 403 without ADMIN access.
-    """
-    project = _admin_project_or_404(project_id)
-    email = request.form.get("email", "")
-    user = user_service.get_user_by_email(email)
-    if user is None:
-        flash(f"User '{email}' does not exist.")
-        return redirect(url_for("web.project_detail", project_id=project.id))
-
-    try:
-        access_service.add_member(project.id, user.id, request.form.get("access_level", "READ"))
-    except ValueError as error:
-        flash(str(error))
-    else:
-        flash(f"Added {user.email} to the project.")
-    return redirect(url_for("web.project_detail", project_id=project.id))
-
-
-@web.post("/projects/<int:project_id>/members/<int:member_id>")
-def update_project_member(project_id: int, member_id: int):
-    """Change the access level of a project membership.
-
-    :return: a redirect to the project.
-    :failure: HTTP 404 when absent, HTTP 403 without ADMIN access.
-    """
-    project = _admin_project_or_404(project_id)
-    member = access_service.get_member(member_id)
-    if member is None or member.project_id != project.id:
-        abort(404)
-
-    try:
-        access_service.update_member(member_id, request.form.get("access_level", ""))
-    except ValueError as error:
-        flash(str(error))
-    else:
-        flash("Access level updated.")
-    return redirect(url_for("web.project_detail", project_id=project.id))
-
-
-@web.post("/projects/<int:project_id>/members/<int:member_id>/delete")
-def delete_project_member(project_id: int, member_id: int):
-    """Remove a membership from a project.
-
-    :return: a redirect to the project.
-    :failure: HTTP 404 when absent, HTTP 403 without ADMIN access.
-    """
-    project = _admin_project_or_404(project_id)
-    member = access_service.get_member(member_id)
-    if member is None or member.project_id != project.id:
-        abort(404)
-
-    access_service.remove_member(member_id)
-    flash("Member removed.")
-    return redirect(url_for("web.project_detail", project_id=project.id))

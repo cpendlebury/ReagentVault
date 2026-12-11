@@ -8,10 +8,10 @@ up.
 from .chemical import Chemical
 from .container import Container
 from .lab import Lab
+from .lab_member import LabMember
 from .oligo import Oligo
 from .prep import Prep
 from .project import Project
-from .project_member import ProjectMember
 from .reagent import Reagent
 from .reagent_type import ReagentType
 from .sequence import Sequence
@@ -24,10 +24,10 @@ __all__ = [
     "Chemical",
     "Container",
     "Lab",
+    "LabMember",
     "Oligo",
     "Prep",
     "Project",
-    "ProjectMember",
     "Reagent",
     "ReagentType",
     "Sequence",

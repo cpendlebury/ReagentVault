@@ -84,7 +84,7 @@ Services do not build HTTP responses.
 | `SequenceService` | DNA and protein calculations, the sequence feature model, restriction analysis and map output, reading frames and splice ORFs, vector assembly (LoxP, non-recombinant, hybrid, Gateway), primer and oligo content, and GenBank and FASTA content. No database state. |
 | `SequenceStoreService` | Stored sequences and features: validation of type, IUPAC alphabet, role, coordinates, and feature taxonomy; persistence; conversion of stored features to `SequenceFeature`; dispatch of a stored sequence to `SequenceService` for its computed properties; assembly inputs; restriction analysis; and GenBank and FASTA export content. |
 | `OligoService` | Oligo profiles of reagents, the sequencing oligo selection, the sequencing primer map, and the drawn oligo map PDF. |
-| `AccessService` | Labs, projects, membership, and access decisions (READ, WRITE, ADMIN); global ADMIN bypass and the default project helper. |
+| `AccessService` | Labs, projects, lab membership, and access decisions (READ, WRITE, ADMIN); global ADMIN bypass and the default project helper. |
 
 ## Models
 
@@ -96,9 +96,9 @@ are declared on both sides with `back_populates`.
 | `ReagentType` | `reagent_type` | has many `Reagent` |
 | `Reagent` | `reagent` | optional `ReagentType`; has many `Chemical`, `Sequence`, and `Prep` (deleted with the reagent), and one `Oligo` profile |
 | `Chemical` | `chemical` | belongs to `Reagent` |
-| `Lab` | `lab` | has many `Project` (deleted with the lab) |
-| `Project` | `project` | belongs to `Lab`; has many `ProjectMember`, `Reagent`, `Container`, and `Prep` |
-| `ProjectMember` | `project_member` | belongs to `Project` and `User`; carries READ, WRITE, or ADMIN |
+| `Lab` | `lab` | has many `Project` and `LabMember` (deleted with the lab) |
+| `LabMember` | `lab_member` | belongs to `Lab` and `User`; carries READ, WRITE, or ADMIN for the whole lab |
+| `Project` | `project` | belongs to `Lab`; has many `Reagent`, `Container`, and `Prep` |
 | `Container` | `container` | belongs to `Project`; has many `Well` (deleted with the container) |
 | `Well` | `well` | belongs to `Container`; has many `Prep` |
 | `Prep` | `prep` | belongs to `Project`; optional `Reagent` and `Well` |

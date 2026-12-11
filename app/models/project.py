@@ -6,8 +6,8 @@ belong to a project, and users reach a project through its membership rows.
 Direction of control: the class maps onto the ``project`` table; services and
 API layers read and write instances through it.
 
-Known gaps: a project has no owner field; membership with the ADMIN level
-governs it. Project-specific settings are not modelled.
+Known gaps: access is governed by the membership of the owning lab, not by a
+project-specific role. Project-specific settings are not modelled.
 """
 
 from datetime import datetime, timezone
@@ -37,7 +37,6 @@ class Project(db.Model):
     )
 
     lab = db.relationship("Lab", back_populates="projects")
-    members = db.relationship("ProjectMember", back_populates="project", cascade="all, delete-orphan")
     reagents = db.relationship("Reagent", back_populates="project")
     containers = db.relationship("Container", back_populates="project")
     preps = db.relationship("Prep", back_populates="project")

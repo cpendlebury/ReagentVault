@@ -6,17 +6,17 @@ may do in a project. A user with no membership has no access; a global ADMIN
 
 Direction of control: web and API layers ask this service for decisions and
 call it to change the scope tables. It reads and writes ``Lab``, ``Project``,
-and ``ProjectMember`` rows and never builds HTTP responses.
+and ``LabMember`` rows and never builds HTTP responses.
 
-Known gaps: the access level is per project and applies to the whole project;
-there is no per-record sharing, no lab-level role, and no audit of membership
-changes.
+Known gaps: the access level is per lab and applies to every project in it;
+there is no per-project override, no per-record sharing, and no audit of
+membership changes.
 """
 
 from datetime import datetime, timezone
 
 from ..db import db
-from ..models import Lab, Project, ProjectMember, User
+from ..models import Lab, LabMember, Project, User
 from .user_service import UserService
 
 # Ordered from least to most access. A higher level includes the lower ones.
@@ -60,9 +60,12 @@ class AccessService:
     def readable_projects(self, user_id: int | None) -> list:
         """List the projects a user can read.
 
+        Access is granted by lab membership, so this is every project of every
+        lab the user belongs to.
+
         :param user_id: user identifier, may be None.
-        :return: all projects for a global ADMIN, the member projects for
-            everybody else, and an empty list without a user.
+        :return: all projects for a global ADMIN, the projects of the member
+            labs for everybody else, and an empty list without a user.
         """
         if user_id is None:
             return []
@@ -70,30 +73,63 @@ class AccessService:
             return db.session.query(Project).order_by(Project.id).all()
         return (
             db.session.query(Project)
-            .join(ProjectMember, ProjectMember.project_id == Project.id)
-            .filter(ProjectMember.user_id == user_id)
+            .join(LabMember, LabMember.lab_id == Project.lab_id)
+            .filter(LabMember.user_id == user_id)
             .order_by(Project.id)
             .all()
         )
 
-    def access_level(self, user_id: int | None, project_id: int | None) -> str | None:
-        """Return the access a user has in a project.
+    def readable_labs(self, user_id: int | None) -> list:
+        """List the labs a user can read.
 
         :param user_id: user identifier, may be None.
-        :param project_id: project identifier, may be None.
+        :return: all labs for a global ADMIN, the member labs for everybody
+            else, and an empty list without a user.
+        """
+        if user_id is None:
+            return []
+        if UserService().is_admin(user_id):
+            return db.session.query(Lab).order_by(Lab.id).all()
+        return (
+            db.session.query(Lab)
+            .join(LabMember, LabMember.lab_id == Lab.id)
+            .filter(LabMember.user_id == user_id)
+            .order_by(Lab.id)
+            .all()
+        )
+
+    def lab_access_level(self, user_id: int | None, lab_id: int | None) -> str | None:
+        """Return the access a user has in a lab.
+
+        :param user_id: user identifier, may be None.
+        :param lab_id: lab identifier, may be None.
         :return: ADMIN, WRITE, READ, or None when the user has no access. A
             global ADMIN has ADMIN access everywhere.
         """
-        if user_id is None or project_id is None:
+        if user_id is None or lab_id is None:
             return None
         if UserService().is_admin(user_id):
             return "ADMIN"
         membership = (
-            db.session.query(ProjectMember)
-            .filter(ProjectMember.project_id == project_id, ProjectMember.user_id == user_id)
+            db.session.query(LabMember)
+            .filter(LabMember.lab_id == lab_id, LabMember.user_id == user_id)
             .first()
         )
         return membership.access_level if membership is not None else None
+
+    def access_level(self, user_id: int | None, project_id: int | None) -> str | None:
+        """Return the access a user has in a project.
+
+        The level comes from the membership of the project's lab.
+
+        :param user_id: user identifier, may be None.
+        :param project_id: project identifier, may be None.
+        :return: ADMIN, WRITE, READ, or None when the user has no access.
+        """
+        project = self.get_project(project_id) if project_id is not None else None
+        if project is None:
+            return None
+        return self.lab_access_level(user_id, project.lab_id)
 
     def can_read(self, user_id: int | None, project_id: int | None) -> bool:
         """Return True when the user may view the project."""
@@ -358,61 +394,61 @@ class AccessService:
     # ------------------------------------------------------------------
 
     def get_member(self, member_id: int):
-        """Fetch a membership by identifier.
+        """Fetch a lab membership by identifier.
 
         :param member_id: membership database identifier.
-        :return: matching ProjectMember or None.
+        :return: matching LabMember or None.
         """
-        return db.session.get(ProjectMember, member_id)
+        return db.session.get(LabMember, member_id)
 
-    def list_members(self, project_id: int) -> list:
-        """List the memberships of a project, ordered by user identifier.
+    def list_members(self, lab_id: int) -> list:
+        """List the memberships of a lab, ordered by user identifier.
 
-        :param project_id: project identifier.
-        :return: list of ProjectMember objects.
+        :param lab_id: lab identifier.
+        :return: list of LabMember objects.
         """
         return (
-            db.session.query(ProjectMember)
-            .filter(ProjectMember.project_id == project_id)
-            .order_by(ProjectMember.user_id)
+            db.session.query(LabMember)
+            .filter(LabMember.lab_id == lab_id)
+            .order_by(LabMember.user_id)
             .all()
         )
 
-    def add_member(self, project_id: int, user_id: int, access_level: str = "READ") -> ProjectMember:
-        """Add a user to a project.
+    def add_member(self, lab_id: int, user_id: int, access_level: str = "READ") -> LabMember:
+        """Add a user to a lab, which grants access to all of its projects.
 
-        :param project_id: project identifier.
+        :param lab_id: lab identifier.
         :param user_id: user identifier.
         :param access_level: READ, WRITE, or ADMIN.
-        :return: the persisted ProjectMember.
-        :failure: raises ValueError when the project or user is absent, the
-            level is unknown, or the user is already a member.
+        :return: the persisted LabMember.
+        :failure: raises ValueError when the lab or user is absent, the level
+            is unknown, or the user is already a member.
         """
-        if self.get_project(project_id) is None:
-            raise ValueError(f"Project {project_id} does not exist.")
+        if self.get_lab(lab_id) is None:
+            raise ValueError(f"Lab {lab_id} does not exist.")
         if db.session.get(User, user_id) is None:
             raise ValueError(f"User {user_id} does not exist.")
         clean_level = _clean_access_level(access_level)
         existing = (
-            db.session.query(ProjectMember)
-            .filter(ProjectMember.project_id == project_id, ProjectMember.user_id == user_id)
+            db.session.query(LabMember)
+            .filter(LabMember.lab_id == lab_id, LabMember.user_id == user_id)
             .first()
         )
         if existing is not None:
-            raise ValueError("This user is already a member of the project.")
+            raise ValueError("This user is already a member of the lab.")
 
-        member = ProjectMember(project_id=project_id, user_id=user_id, access_level=clean_level)
+        member = LabMember(lab_id=lab_id, user_id=user_id, access_level=clean_level)
         db.session.add(member)
         db.session.commit()
         db.session.refresh(member)
         return member
 
     def update_member(self, member_id: int, access_level: str):
-        """Change the access level of a membership.
+        """Change the access level of a lab membership.
 
         :param member_id: membership identifier.
         :param access_level: READ, WRITE, or ADMIN.
-        :return: the updated ProjectMember, or None when absent.
+        :return: the updated LabMember, or None when absent.
         :failure: raises ValueError for an unknown level.
         """
         member = self.get_member(member_id)
@@ -426,7 +462,7 @@ class AccessService:
         return member
 
     def remove_member(self, member_id: int) -> bool:
-        """Remove a membership.
+        """Remove a lab membership.
 
         :param member_id: membership identifier.
         :return: True when removed, False when absent.

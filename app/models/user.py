@@ -32,7 +32,7 @@ class User(db.Model):
     )
 
     role = db.relationship("UserRole", back_populates="user", uselist=False, cascade="all, delete-orphan")
-    memberships = db.relationship("ProjectMember", back_populates="user", cascade="all, delete-orphan")
+    memberships = db.relationship("LabMember", back_populates="user", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         """Return a human readable representation of this user."""

@@ -6,33 +6,27 @@
 <p><a href="{{ url_for('web.list_projects') }}">← Projects</a></p>
 <h1>Labs</h1>
 
+{% if current_role == 'ADMIN' %}
 <p><a role="button" href="{{ url_for('web.new_lab') }}">New lab</a></p>
+{% endif %}
 
 {% if labs %}
 <table>
   <thead>
-    <tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Description</th><th scope="col">Actions</th></tr>
+    <tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Description</th></tr>
   </thead>
   <tbody>
     {% for lab in labs %}
     <tr>
       <td>{{ lab.id }}</td>
-      <td>{{ lab.name }}</td>
+      <td><a href="{{ url_for('web.lab_detail', lab_id=lab.id) }}">{{ lab.name }}</a></td>
       <td>{{ lab.status }}</td>
       <td>{{ lab.description or "—" }}</td>
-      <td class="actions">
-        <a href="{{ url_for('web.edit_lab', lab_id=lab.id) }}">Edit</a>
-        <form method="post" action="{{ url_for('web.delete_lab', lab_id=lab.id) }}"
-              x-data @submit="if (!confirm('Delete this lab?')) $event.preventDefault()">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="secondary outline">Delete</button>
-        </form>
-      </td>
     </tr>
     {% endfor %}
   </tbody>
 </table>
 {% else %}
-<p>No labs yet.</p>
+<p>No labs are available to your account. Ask an administrator to add you to one.</p>
 {% endif %}
 {% endblock %}

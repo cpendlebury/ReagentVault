@@ -32,7 +32,7 @@ def client(app):
         access = AccessService()
         lab = access.create_lab("Test Lab")
         project = access.create_project(lab.id, "Test Project")
-        access.add_member(project.id, user.id, "ADMIN")
+        access.add_member(lab.id, user.id, "ADMIN")
 
     return app.test_client()
 

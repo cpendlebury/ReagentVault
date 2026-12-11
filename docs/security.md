@@ -38,7 +38,7 @@ Resolved:
 | Uniform 401 responses | Unauthenticated API requests return JSON 401. | `test_auth.py` |
 | Admin-gated user administration | Web user pages check for the ADMIN role through `UserRole`; other signed-in users get 403. The signed-in account cannot delete itself. | `test_web_users.py` |
 | Project scoping (web UI and JSON API) | Records belong to a project. The active project comes from the session, and every record route on both surfaces checks that its records belong to it, returning 404 otherwise. | `test_web_scoping.py`, `test_api_scoping.py` |
-| Project access levels | READ, WRITE, ADMIN per project membership; a global ADMIN bypasses membership. Writes need WRITE or ADMIN. | `test_web_scoping.py`, `test_api_scoping.py` |
+| Lab access levels | READ, WRITE, ADMIN per lab membership, covering every project of the lab; a global ADMIN bypasses membership. Writes need WRITE or ADMIN. | `test_web_scoping.py`, `test_api_scoping.py` |
 
 ## Not implemented
 

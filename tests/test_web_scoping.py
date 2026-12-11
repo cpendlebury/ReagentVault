@@ -52,7 +52,7 @@ def _make_project(name: str = "Project A"):
 
 def _add_member(project, user, level: str):
     """Add a user to a project with an access level."""
-    return AccessService().add_member(project.id, user.id, level)
+    return AccessService().add_member(project.lab_id, user.id, level)
 
 
 def _create_reagent(name: str, project_id: int):
@@ -82,11 +82,12 @@ def test_global_admin_creates_lab_and_project(client):
     assert AccessService().list_projects()[0].name == "Main Project"
 
 
-def test_non_admin_cannot_open_lab_pages(client):
-    """Lab administration needs the global ADMIN role."""
+def test_non_admin_cannot_create_labs(client):
+    """Any user can list labs, but only an administrator can create one."""
     _create_user("plain@example.com")
     _login(client, "plain@example.com")
-    assert client.get("/labs").status_code == 403
+    assert client.get("/labs").status_code == 200
+    assert client.get("/labs/new").status_code == 403
 
 
 # ---------------------------------------------------------------------
@@ -158,8 +159,8 @@ def test_project_switcher_changes_the_list(client):
     project_a = _make_project("Project A")
     project_b = _make_project("Project B")
     member = _create_user("switcher@example.com")
+    # One lab membership covers every project of the lab.
     _add_member(project_a, member, "READ")
-    _add_member(project_b, member, "READ")
     _create_reagent("reagent-a", project_a.id)
     _create_reagent("reagent-b", project_b.id)
 
@@ -176,48 +177,49 @@ def test_project_switcher_changes_the_list(client):
 
 
 # ---------------------------------------------------------------------
-# Project membership administration
+# Lab membership administration
 # ---------------------------------------------------------------------
 
 
-def test_project_admin_manages_members(client):
-    """A project ADMIN adds, changes, and removes members."""
+def test_lab_admin_manages_members(client):
+    """A lab ADMIN adds, changes, and removes members."""
     project = _make_project()
-    project_admin = _create_user("project-admin@example.com")
+    lab = project.lab
+    lab_admin = _create_user("lab-admin@example.com")
     target = _create_user("target@example.com")
-    _add_member(project, project_admin, "ADMIN")
+    _add_member(project, lab_admin, "ADMIN")
 
-    _login(client, "project-admin@example.com")
+    _login(client, "lab-admin@example.com")
     added = client.post(
-        f"/projects/{project.id}/members",
+        f"/labs/{lab.id}/members",
         data={"email": "target@example.com", "access_level": "WRITE"},
     )
     assert added.status_code == 302
 
-    membership = [member for member in AccessService().list_members(project.id) if member.user_id == target.id][0]
+    membership = [member for member in AccessService().list_members(lab.id) if member.user_id == target.id][0]
     assert membership.access_level == "WRITE"
 
     updated = client.post(
-        f"/projects/{project.id}/members/{membership.id}",
+        f"/labs/{lab.id}/members/{membership.id}",
         data={"access_level": "READ"},
     )
     assert updated.status_code == 302
     assert AccessService().get_member(membership.id).access_level == "READ"
 
-    removed = client.post(f"/projects/{project.id}/members/{membership.id}/delete")
+    removed = client.post(f"/labs/{lab.id}/members/{membership.id}/delete")
     assert removed.status_code == 302
     assert AccessService().get_member(membership.id) is None
 
 
-def test_non_admin_cannot_manage_project(client):
-    """READ members cannot open project administration."""
+def test_non_admin_cannot_manage_lab(client):
+    """READ members cannot open lab administration."""
     project = _make_project()
     reader = _create_user("reader2@example.com")
     _add_member(project, reader, "READ")
 
     _login(client, "reader2@example.com")
-    assert client.get(f"/projects/{project.id}/edit").status_code == 403
+    assert client.get(f"/labs/{project.lab_id}/edit").status_code == 403
     assert client.post(
-        f"/projects/{project.id}/members",
+        f"/labs/{project.lab_id}/members",
         data={"email": "x@example.com", "access_level": "READ"},
     ).status_code == 403

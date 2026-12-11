@@ -33,6 +33,7 @@ class Lab(db.Model):
     )
 
     projects = db.relationship("Project", back_populates="lab", cascade="all, delete-orphan")
+    members = db.relationship("LabMember", back_populates="lab", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         """Return a human readable representation of this lab."""
