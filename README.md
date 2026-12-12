@@ -14,9 +14,9 @@ is sound.
   `/api` for scripts. Both share the same services, sessions, and project
   scoping.
 - **License:** GNU General Public License v3.0. See `LICENSE`.
-- **Status:** Working for a lab on a trusted network with the caveats below.
-  **Not yet deployable on the public internet:** the reverse proxy, HTTPS, and
-  deployment packaging are not in place. See "Known limitations".
+- **Status:** Working for a lab, with the caveats below. The reverse proxy,
+  HTTPS/HSTS, and the container stack are configured in `deploy/` and
+  `compose.yaml`. See "Known limitations" for the remaining design gaps.
 
 ## Status at a glance
 
