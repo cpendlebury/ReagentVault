@@ -213,6 +213,26 @@ Do not expose the development server to a network, and do not run with the
 default session key. Back up the SQLite file; copying it while the service is
 stopped is the simplest consistent backup.
 
+### Docker Compose
+
+`Dockerfile` and `compose.yaml` run the application and Caddy as two services.
+The application container applies the migrations on start.
+
+```bash
+cp deploy/env.example .env      # fill in REAGENTVAULT_SECRET_KEY and the hostname
+docker compose up -d --build
+docker compose exec app flask --app app create-user you@example.com --admin
+```
+
+Open `https://<REAGENTVAULT_HOSTNAME>/` once DNS points at the server and Caddy
+has obtained the certificate. The SQLite file lives in the `reagentvault_data`
+volume and Caddy keeps its certificates in `caddy_data`; back the first one up
+while the stack is stopped.
+
+The image needs a Docker host to build and run. The Caddyfile, the compose file,
+and the entrypoint are validated on their own (`caddy validate`, a YAML parse,
+and `sh -n`).
+
 ## Known configuration issues
 
 - `.gitignore` lists `app/instance/`, but the Flask instance folder is

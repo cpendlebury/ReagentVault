@@ -1,9 +1,10 @@
 # Caddy configuration for ReagentVault.
 #
 # Caddy terminates TLS, obtains and renews the certificate automatically,
-# redirects plain HTTP to HTTPS, and proxies to Gunicorn on localhost.
-# Replace reagentvault.example.org with the lab's hostname and make sure ports
-# 80 and 443 reach this machine.
+# redirects plain HTTP to HTTPS, and proxies to Gunicorn. The hostname and
+# upstream come from the environment: on the host they default to
+# reagentvault.example.org and 127.0.0.1:8000, and compose.yaml overrides the
+# upstream with app:8000. Make sure ports 80 and 443 reach this machine.
 #
 # HSTS is sent by the application in production (app/__init__.py), so it is
 # deliberately not repeated here.
@@ -11,12 +12,12 @@
 # Validate with:
 #   caddy validate --config deploy/Caddyfile --adapter caddyfile
 
-reagentvault.example.org {
+{$REAGENTVAULT_HOSTNAME:reagentvault.example.org} {
 	encode zstd gzip
 
 	# Caddy adds X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host.
 	# The application trusts exactly one hop (ProxyFix in create_app).
-	reverse_proxy 127.0.0.1:8000
+	reverse_proxy {$REAGENTVAULT_UPSTREAM:127.0.0.1:8000}
 
 	header {
 		-Server

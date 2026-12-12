@@ -1,0 +1,43 @@
+# ReagentVault compose stack.
+#
+# Two services: the Flask application under Gunicorn, and Caddy for TLS. The
+# application port is not published; only Caddy's 80 and 443 are.
+#
+# Copy deploy/env.example to .env, fill it in, then:
+#   docker compose up -d --build
+# The application entrypoint applies the database migrations on start.
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      REAGENTVAULT_ENV: production
+      REAGENTVAULT_SECRET_KEY: ${REAGENTVAULT_SECRET_KEY:?set REAGENTVAULT_SECRET_KEY in .env}
+      REAGENTVAULT_DATABASE_URL: sqlite:////data/reagentvault.db
+      GUNICORN_BIND: 0.0.0.0:8000
+    volumes:
+      - reagentvault_data:/data
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      REAGENTVAULT_HOSTNAME: ${REAGENTVAULT_HOSTNAME:-reagentvault.example.org}
+      REAGENTVAULT_UPSTREAM: app:8000
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  reagentvault_data:
+  caddy_data:
+  caddy_config:

@@ -8,7 +8,10 @@ app/            application code: app/api (JSON), app/web (pages), app/templates
 tests/          pytest suite
 docs/           this documentation, including docs/frontend.md for the web interface
 migrations/     Alembic revisions and environment
-deploy/         Gunicorn configuration and the Caddy reverse proxy example
+deploy/         Gunicorn configuration, the Caddy reverse proxy example, and
+                the container entrypoint
+Dockerfile      application image
+compose.yaml    application and Caddy services
 alembic.ini
 requirements.txt
 LICENSE         GNU GPLv3

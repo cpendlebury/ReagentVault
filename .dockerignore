@@ -1,0 +1,14 @@
+# Keep the build context small and free of local state.
+.git
+.gitignore
+.env
+__pycache__
+*.py[cod]
+.pytest_cache
+.venv
+venv
+instance
+*.db
+docs
+tests
+deploy/env.example
