@@ -37,7 +37,7 @@ is sound.
 | Web frontend | Done for the current scope; see `docs/frontend.md` for every page and its known gaps |
 | Database migrations | Done: Alembic, with a baseline and a reversible scoping migration |
 | Scientific parity with legacy OpenFreezer output | Not yet tested; see `docs/science.md` |
-| HTTPS and HSTS | Not started; belongs to the reverse proxy |
+| HTTPS and HSTS | Done: HTTPS redirect and HSTS in production, with Caddy terminating TLS in `deploy/` |
 | Docker and deployment packaging | Dockerfile and compose stack (app + Caddy) added, with the reverse proxy, HTTPS/HSTS, and Gunicorn config |
 
 The full checklist of scientific ports is section 13 of the formal plan.
@@ -99,8 +99,6 @@ gaps or deployment work. Each is also listed in the document that owns it.
 - **Login counters are best effort under concurrency.** Parallel failed logins
   can slip past the limit, because the counts are read and written without an
   atomic increment. See `docs/security.md`.
-- **No HTTPS or HSTS in the application.** These belong to the reverse proxy,
-  which is not part of this repository yet.
 - **No audit trail** for writes, membership changes, or role changes.
 - **Records are visible to everyone in a project** who has READ access. There is
   no record-level sharing.
