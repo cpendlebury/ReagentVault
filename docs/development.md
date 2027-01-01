@@ -10,7 +10,7 @@ docs/           this documentation, including docs/frontend.md for the web inter
 migrations/     Alembic revisions and environment
 deploy/         Gunicorn configuration, the Caddy reverse proxy example, and
                 the container entrypoint
-.github/        CI workflow: tests, Docker build and smoke test
+.github/        CI and container-image publishing workflows
 Dockerfile      application image
 compose.yaml    application and Caddy services
 setup.sh        interactive first-run Docker setup wizard
@@ -42,6 +42,10 @@ Docker Compose stack as `localhost`, verifies the migration head, HTTPS health
 response and HSTS header, the login page and a vendored frontend asset, and the
 HTTP-to-HTTPS redirect, then tears the stack down. Both jobs must pass before a
 release tag is cut.
+
+`.github/workflows/publish-image.yml` builds and pushes the `linux/amd64` image
+to `ghcr.io/<owner>/<repository>` on `v*` tags, tagging the exact version and
+`latest`. It can also be dispatched manually with an existing tag input.
 
 The suite has 385 tests at this revision. The test files are:
 

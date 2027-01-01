@@ -10,6 +10,9 @@
 
 services:
   app:
+    # Published v0.1.0 image; override with REAGENTVAULT_IMAGE for another tag.
+    # Local `docker compose build` tags its image with this same name.
+    image: ${REAGENTVAULT_IMAGE:-ghcr.io/cpendlebury/reagentvault:0.1.0}
     build: .
     restart: unless-stopped
     environment:

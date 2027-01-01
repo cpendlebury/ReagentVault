@@ -238,6 +238,23 @@ generated `REAGENTVAULT_SECRET_KEY` plus the hostname you choose (default
 secret. Re-running it reuses an existing `.env` and can skip account creation.
 Run it as your normal user, not with `sudo`.
 
+To pull the published image instead of building from source, use:
+
+```bash
+./setup.sh --image
+./setup.sh --image ghcr.io/cpendlebury/reagentvault:0.1.0   # explicit reference
+```
+
+`.github/workflows/publish-image.yml` publishes `linux/amd64` images to GitHub
+Container Registry on `v*` tags and can also be dispatched manually with an
+existing tag. It publishes the exact version tag (`0.1.0`) and `latest` for the
+image `ghcr.io/cpendlebury/reagentvault`. `compose.yaml` defaults
+`REAGENTVAULT_IMAGE` to the v0.1.0 image, so manual runs can also use
+`docker compose pull app && docker compose up -d --no-build`. Set
+`REAGENTVAULT_IMAGE` to select another tag. Pulling publicly visible packages
+needs no login; if the package is private, run `docker login ghcr.io` first.
+Local builds still tag the app image with the same default reference.
+
 To do the same steps manually:
 
 ```bash

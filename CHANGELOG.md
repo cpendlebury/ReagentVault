@@ -30,25 +30,29 @@ API, production packaging, and a first-run setup wizard.
   for the database and Caddy state, health checks, log rotation, and the
   interactive `./setup.sh` wizard for `.env`, stack startup, and the first admin
   account.
+- Container image: `ghcr.io/cpendlebury/reagentvault` (`0.1.0` and `latest` for
+  `linux/amd64`), published by GitHub Actions on version tags. `./setup.sh
+  --image` pulls it instead of building locally.
 
 ### Installation
 
 #### Docker (recommended)
 
 Requirements: Docker Engine with the Compose v2 plugin, a source checkout, and
-ports 80 and 443 free. No prebuilt image is required; Compose builds the
-application image from the checkout.
+ports 80 and 443 free. The application image can be built from the checkout, or
+pulled from GitHub Container Registry.
 
 ```bash
 git clone https://github.com/cpendlebury/ReagentVault.git
 cd ReagentVault
-./setup.sh
+./setup.sh           # build the application image locally
+./setup.sh --image   # pull ghcr.io/cpendlebury/reagentvault:0.1.0 instead
 ```
 
 The wizard generates a session secret, asks for the hostname (`localhost` for a
-local trial, or a public name whose DNS points at the server), builds and starts
-the stack, and creates the first administrator account. It prints the URL to
-open. See `README.md` and `docs/configuration.md` for details and manual steps.
+local trial, or a public name whose DNS points at the server), starts the stack,
+and creates the first administrator account. It prints the URL to open. See
+`README.md` and `docs/configuration.md` for details and manual steps.
 
 #### Local development
 

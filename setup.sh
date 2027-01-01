@@ -24,11 +24,15 @@ ENV_EXAMPLE="$SCRIPT_DIR/deploy/env.example"
 
 usage() {
     cat <<'EOF'
-Usage: ./setup.sh
+Usage: ./setup.sh [--image [IMAGE]]
 
-Interactively prepare .env, build and start the ReagentVault Docker Compose
-stack, and create the first administrator account. Run it as your normal user
-from any directory; the script works in its own repository.
+Interactively prepare .env, start the ReagentVault Docker Compose stack, and
+create the first administrator account. Run it as your normal user from any
+directory; the script works in its own repository.
+
+By default the application image is built from the local checkout. With
+--image, the published container image is pulled instead; pass IMAGE to
+override the default ghcr.io/cpendlebury/reagentvault:0.1.0 reference.
 EOF
 }
 
@@ -82,18 +86,28 @@ valid_hostname() {
     [[ "$value" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]
 }
 
-case "${1:-}" in
-    -h|--help)
-        usage
-        exit 0
-        ;;
-    "")
-        ;;
-    *)
-        usage >&2
-        exit 2
-        ;;
-esac
+use_image=0
+image_arg=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        --image)
+            use_image=1
+            if [[ $# -ge 2 && "${2:-}" != -* ]]; then
+                image_arg="$2"
+                shift
+            fi
+            ;;
+        *)
+            usage >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
 
 if [[ ! -t 0 ]]; then
     die "Run this wizard from an interactive terminal."
@@ -170,10 +184,24 @@ if ! chmod 600 "$ENV_FILE" 2>/dev/null; then
     printf 'Warning: could not restrict .env permissions to the owner.\n' >&2
 fi
 
-printf '\nBuilding the image and starting the stack (the first build can take a few minutes)...\n'
-if ! docker compose up -d --build; then
-    printf '\nDocker Compose failed to start the stack. Inspect the logs with:\n  docker compose logs\n' >&2
-    exit 1
+if [[ -n "$image_arg" ]]; then
+    export REAGENTVAULT_IMAGE="$image_arg"
+fi
+
+if [[ "$use_image" -eq 1 ]]; then
+    printf '\nPulling the published image and starting the stack...\n'
+    if ! docker compose pull app || ! docker compose up -d --no-build; then
+        printf '\nDocker Compose failed to start from the published image.\n' >&2
+        printf 'If the image is private, authenticate first with: docker login ghcr.io\n' >&2
+        printf 'Inspect the logs with: docker compose logs\n' >&2
+        exit 1
+    fi
+else
+    printf '\nBuilding the image and starting the stack (the first build can take a few minutes)...\n'
+    if ! docker compose up -d --build; then
+        printf '\nDocker Compose failed to start the stack. Inspect the logs with:\n  docker compose logs\n' >&2
+        exit 1
+    fi
 fi
 
 admin_created=0

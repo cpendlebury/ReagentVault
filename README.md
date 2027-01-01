@@ -69,7 +69,9 @@ from the repository root:
 It creates `.env` with a generated secret, asks for the hostname (`localhost`
 for a local trial), builds and starts the application and Caddy stack, and
 walks through creating the first administrator account. Then open the URL it
-prints and log in. Manual Compose steps and deployment notes are in
+prints and log in. Use `./setup.sh --image` to pull the published
+`ghcr.io/cpendlebury/reagentvault:0.1.0` image instead of building from source.
+Manual Compose steps and deployment notes are in
 [docs/configuration.md](docs/configuration.md).
 
 For a production environment without Docker, set these before starting:
