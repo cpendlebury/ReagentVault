@@ -58,16 +58,25 @@ Resolved:
 | HTTPS and HSTS | In production, plain HTTP is redirected with 308 and HTTPS responses carry `Strict-Transport-Security`. Caddy terminates TLS. | `test_https_hardening.py` |
 | Trusted proxy headers | `ProxyFix` trusts one hop for client address, scheme, and host, so the login limits key on the client. | `test_https_hardening.py` |
 
-## Not implemented
+## Accepted limitations for v0.1.0
 
-These are required before any deployment. They are listed in the formal
-plan, section 2 and section 12.
+These items are not implemented in v0.1.0. They are known gaps from the formal
+plan (sections 2 and 12) and are accepted for an early lab release; assess them
+against your deployment context before exposing the service beyond a trusted
+lab network.
 
-- An audit trail for writes, membership changes, and role changes (R6).
-- Record-level sharing. Access is per lab and project; see R8.
-- Password policy beyond minimum length.
-- Bearer-token authentication for non-browser clients. This is a possible later
-  replacement for the session and CSRF scheme and is not yet designed.
+- **No audit trail (R6, medium).** Writes, membership changes, and role changes
+  are not recorded, so an undesirable change cannot be attributed to a user.
+  Restrict access to trusted administrators and keep backups before making
+  administrative changes.
+- **Record-level sharing (R8, low).** Access is per lab and project; every
+  reader of a project sees all of its records. This is the intended model for
+  v0.1.0.
+- **Password policy is minimum length only.** Passwords must be at least 8
+  characters; there is no complexity rule, rotation policy, or breach check.
+- **No bearer-token authentication.** Non-browser clients use the session and
+  CSRF token flow documented in `docs/api.md`. Bearer tokens remain a possible
+  later replacement and are not yet designed.
 
 ## Error handling and information disclosure
 

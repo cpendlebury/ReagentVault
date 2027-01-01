@@ -6,4 +6,3 @@ SQLAlchemy>=2.0,<3.0
 Flask-WTF>=1.2,<2.0
 Biopython>=1.88,<2.0
 ReportLab>=5.1,<6.0
-pytest>=8.0

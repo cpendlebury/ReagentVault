@@ -46,7 +46,7 @@ The full checklist of scientific ports is section 13 of the formal plan.
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 alembic upgrade head
 flask --app app create-user you@example.com --admin
 flask --app app run --port 5001
@@ -105,6 +105,7 @@ The suite has 385 tests, and all pass at this revision.
 | [docs/security.md](docs/security.md) | Implemented controls, missing controls, open risks, and legacy findings. |
 | [docs/science.md](docs/science.md) | Sequence calculations, their conventions, validation rules, verification, and gaps. |
 | [docs/development.md](docs/development.md) | Tests, adding features, the comment policy, the git workflow, and licensing. |
+| [CHANGELOG.md](CHANGELOG.md) | Release notes and version history. |
 
 ## Known limitations
 
@@ -117,6 +118,8 @@ gaps or deployment work. Each is also listed in the document that owns it.
 - **No audit trail** for writes, membership changes, or role changes.
 - **Records are visible to everyone in a project** who has READ access. There is
   no record-level sharing.
+- **Password policy is minimum length only** (8 characters).
+- **No bearer-token authentication**; API clients use the session and CSRF flow.
 
 ## Source material
 

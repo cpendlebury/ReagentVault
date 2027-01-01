@@ -10,11 +10,15 @@ docs/           this documentation, including docs/frontend.md for the web inter
 migrations/     Alembic revisions and environment
 deploy/         Gunicorn configuration, the Caddy reverse proxy example, and
                 the container entrypoint
+.github/        CI workflow: tests, Docker build and smoke test
 Dockerfile      application image
 compose.yaml    application and Caddy services
 setup.sh        interactive first-run Docker setup wizard
 alembic.ini
-requirements.txt
+requirements.txt      runtime Python dependencies
+requirements-dev.txt  development and test dependencies
+constraints.txt       exact versions verified for the release
+CHANGELOG.md    release notes and version history
 LICENSE         GNU GPLv3
 README.md
 ```
@@ -22,8 +26,22 @@ README.md
 ## Running the tests
 
 ```bash
+python3 -m pip install -r requirements-dev.txt
 python3 -m pytest -q
 ```
+
+`requirements-dev.txt` includes the runtime requirements and applies
+`constraints.txt`, the exact package versions verified for the release.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on pushes to `master`, version tags (`v*`), and
+pull requests. One job runs the 385 tests on Python 3.13 with the pinned
+constraints and checks shell script syntax. The other builds and starts the
+Docker Compose stack as `localhost`, verifies the migration head, HTTPS health
+response and HSTS header, the login page and a vendored frontend asset, and the
+HTTP-to-HTTPS redirect, then tears the stack down. Both jobs must pass before a
+release tag is cut.
 
 The suite has 385 tests at this revision. The test files are:
 

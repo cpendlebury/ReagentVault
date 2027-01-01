@@ -4,7 +4,8 @@
 # service in compose.yaml, so this image listens on plain HTTP inside the
 # compose network only and never publishes its port.
 
-FROM python:3.13-slim
+# Base image pinned to the digest verified for v0.1.0 (Python 3.13.18 slim).
+FROM python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -13,9 +14,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Dependencies first, so the layer is reused when only the code changes.
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Dependencies first, so the layer is reused when only the code changes. The
+# constraints file pins the exact versions verified for the release.
+COPY requirements.txt constraints.txt ./
+RUN pip install --no-cache-dir --constraint constraints.txt -r requirements.txt
 
 # The SQLite database lives on a volume. /data exists in the image so a named
 # volume inherits its ownership for the non-root user. Create the user before

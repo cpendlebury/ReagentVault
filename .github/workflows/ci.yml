@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests (Python 3.13)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            constraints.txt
+      - name: Install dependencies
+        run: python -m pip install --constraint constraints.txt -r requirements-dev.txt
+      - name: Check shell script syntax
+        run: bash -n setup.sh deploy/docker-entrypoint.sh
+      - name: Run tests
+        run: python -m pytest -q
+
+  docker:
+    name: Docker build and smoke test
+    runs-on: ubuntu-latest
+    env:
+      REAGENTVAULT_SECRET_KEY: ci-only-secret-not-for-production-0123456789abcdef
+      REAGENTVAULT_HOSTNAME: localhost
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose configuration
+        run: docker compose config --quiet
+      - name: Build and start the stack
+        run: docker compose up -d --build
+      - name: Check migration head
+        run: |
+          current="$(docker compose exec -T app alembic current 2>&1)"
+          printf '%s\n' "$current"
+          case "$current" in
+            *fc4ca7270e77*) ;;
+            *) echo "Database is not at migration head fc4ca7270e77" >&2; exit 1 ;;
+          esac
+      - name: Smoke test HTTPS, HSTS, redirect, and frontend
+        run: |
+          body="$(curl -fsSk --retry 15 --retry-delay 2 --retry-all-errors \
+            --resolve localhost:443:127.0.0.1 https://localhost/api/health)"
+          test "$body" = '{"status":"ok"}'
+          headers="$(curl -fsSk -D - -o /dev/null \
+            --resolve localhost:443:127.0.0.1 https://localhost/api/health)"
+          grep -qi '^strict-transport-security: max-age=31536000' <<< "$headers"
+          curl -fsSk --resolve localhost:443:127.0.0.1 https://localhost/login -o /tmp/login.html
+          grep -q '<title>Log in' /tmp/login.html
+          curl -fsSk -o /dev/null \
+            --resolve localhost:443:127.0.0.1 https://localhost/static/vendor/pico.min.css
+          status="$(curl -s -o /dev/null -w '%{http_code}' \
+            --resolve localhost:80:127.0.0.1 http://localhost/api/health)"
+          test "$status" = "308"
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v

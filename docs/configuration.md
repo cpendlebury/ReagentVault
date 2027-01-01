@@ -2,10 +2,13 @@
 
 ## Requirements
 
-- Python 3.13 (the code is developed and tested on 3.13.5).
-- The packages in `requirements.txt`: Flask 3.1, Flask-SQLAlchemy 3.1,
-  SQLAlchemy 2.0, Alembic 1.13 or later, Flask-WTF 1.2, Biopython 1.88, ReportLab
-  5.1 (for the PDF maps), and pytest.
+- Python 3.13 (developed and tested on 3.13.5; the v0.1.0 image uses 3.13.18).
+- Runtime packages in `requirements.txt`: Flask 3.1, Flask-SQLAlchemy 3.1,
+  SQLAlchemy 2.1, Alembic 1.20, Gunicorn 23, Flask-WTF 1.3, Biopython 1.89, and
+  ReportLab 5.2 (for the PDF maps).
+- Development and test packages in `requirements-dev.txt`: pytest 9.
+- `constraints.txt` pins the exact runtime and test packages verified for
+  v0.1.0. The Dockerfile and `requirements-dev.txt` apply it.
 
 ## Setup
 
@@ -13,9 +16,10 @@
 cd ReagentVault
 python3 -m venv .venv
 . .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # runtime requirements plus test tools
 ```
 
+Use `pip install -r requirements.txt` for a runtime-only installation.
 `.venv/` is gitignored.
 
 ## Configuration

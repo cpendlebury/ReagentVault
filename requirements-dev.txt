@@ -1,0 +1,5 @@
+# Development and test dependencies, including the runtime requirements.
+# The pinned environment verified for the release is in constraints.txt.
+-r requirements.txt
+-c constraints.txt
+pytest>=8.0
