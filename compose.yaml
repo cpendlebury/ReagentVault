@@ -3,9 +3,10 @@
 # Two services: the Flask application under Gunicorn, and Caddy for TLS. The
 # application port is not published; only Caddy's 80 and 443 are.
 #
-# Copy deploy/env.example to .env, fill it in, then:
+# Copy deploy/env.example to .env, fill in both required values, then:
 #   docker compose up -d --build
-# The application entrypoint applies the database migrations on start.
+# The application entrypoint applies the database migrations on start, and
+# Caddy waits for the application health check before starting.
 
 services:
   app:
@@ -20,14 +21,20 @@ services:
       - reagentvault_data:/data
     expose:
       - "8000"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   caddy:
     image: caddy:2
     restart: unless-stopped
     depends_on:
-      - app
+      app:
+        condition: service_healthy
     environment:
-      REAGENTVAULT_HOSTNAME: ${REAGENTVAULT_HOSTNAME:-reagentvault.example.org}
+      REAGENTVAULT_HOSTNAME: ${REAGENTVAULT_HOSTNAME:?set REAGENTVAULT_HOSTNAME in .env}
       REAGENTVAULT_UPSTREAM: app:8000
     ports:
       - "80:80"
@@ -36,6 +43,11 @@ services:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   reagentvault_data:

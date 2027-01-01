@@ -38,7 +38,7 @@ is sound.
 | Database migrations | Done: Alembic, with a baseline and a reversible scoping migration |
 | Scientific parity with legacy OpenFreezer output | Not yet tested; see `docs/science.md` |
 | HTTPS and HSTS | Done: HTTPS redirect and HSTS in production, with Caddy terminating TLS in `deploy/` |
-| Docker and deployment packaging | Dockerfile and compose stack (app + Caddy) added, with the reverse proxy, HTTPS/HSTS, and Gunicorn config |
+| Docker and deployment packaging | Done: `setup.sh` wizard, Dockerfile, and compose stack (app + Caddy) build and run; health check, migrations, reverse proxy, HTTPS/HSTS, and Gunicorn config verified |
 
 The full checklist of scientific ports is section 13 of the formal plan.
 
@@ -57,7 +57,22 @@ Expect `200` with `{"status":"ok"}`. Then open `http://127.0.0.1:5001/` and log
 in. An `--admin` account is a global administrator, so it can use the default
 project and create labs and users.
 
-For a production environment, set these before starting:
+## Docker quick start
+
+With Docker Engine and the Compose v2 plugin installed, run the setup wizard
+from the repository root:
+
+```bash
+./setup.sh
+```
+
+It creates `.env` with a generated secret, asks for the hostname (`localhost`
+for a local trial), builds and starts the application and Caddy stack, and
+walks through creating the first administrator account. Then open the URL it
+prints and log in. Manual Compose steps and deployment notes are in
+[docs/configuration.md](docs/configuration.md).
+
+For a production environment without Docker, set these before starting:
 
 ```bash
 export REAGENTVAULT_ENV=production

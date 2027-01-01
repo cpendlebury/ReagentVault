@@ -158,9 +158,10 @@ CSRF enabled. See `docs/development.md`.
 
 ## Deployment
 
-The repository has a Gunicorn configuration and a Caddy reverse proxy example
-under `deploy/`. Deployment packaging (Docker, a compose file, and persistent
-storage with backups) is still not present.
+`deploy/` contains the Gunicorn configuration, the container entrypoint, and
+the Caddy reverse proxy configuration. `Dockerfile` and `compose.yaml` package
+the application and Caddy as two services with persistent volumes for the
+SQLite database and Caddy's certificates.
 
 ### Steps on the lab server
 
@@ -215,23 +216,49 @@ stopped is the simplest consistent backup.
 
 ### Docker Compose
 
-`Dockerfile` and `compose.yaml` run the application and Caddy as two services.
-The application container applies the migrations on start.
+`Dockerfile` and `compose.yaml` run the application under Gunicorn and Caddy as
+two services. The application container applies the migrations before starting
+Gunicorn, and its health check gates Caddy's start. Only Caddy's ports 80 and
+443 are published; Gunicorn is reachable only on the compose network.
+
+For a guided first run, use the setup wizard from the repository root:
 
 ```bash
-cp deploy/env.example .env      # fill in REAGENTVAULT_SECRET_KEY and the hostname
+./setup.sh
+```
+
+The wizard checks Docker and Compose, writes `.env` with mode 600 and a
+generated `REAGENTVAULT_SECRET_KEY` plus the hostname you choose (default
+`localhost`), runs `docker compose up -d --build`, and then calls
+`create-user --admin` inside the app container. It never prints the generated
+secret. Re-running it reuses an existing `.env` and can skip account creation.
+Run it as your normal user, not with `sudo`.
+
+To do the same steps manually:
+
+```bash
+cp deploy/env.example .env      # set REAGENTVAULT_SECRET_KEY and REAGENTVAULT_HOSTNAME
 docker compose up -d --build
+docker compose ps               # app becomes healthy, caddy starts and runs
 docker compose exec app flask --app app create-user you@example.com --admin
 ```
 
-Open `https://<REAGENTVAULT_HOSTNAME>/` once DNS points at the server and Caddy
-has obtained the certificate. The SQLite file lives in the `reagentvault_data`
-volume and Caddy keeps its certificates in `caddy_data`; back the first one up
-while the stack is stopped.
+Both `REAGENTVAULT_SECRET_KEY` and `REAGENTVAULT_HOSTNAME` are required; compose
+refuses to start while either is blank, and the production application refuses
+the development secret. For a local test, set `REAGENTVAULT_HOSTNAME=localhost`
+and Caddy issues a self-signed certificate from its local CA, so browsers warn
+until that CA is trusted. For a real deployment, point the hostname's DNS at
+the server so Caddy can obtain a certificate.
 
-The image needs a Docker host to build and run. The Caddyfile, the compose file,
-and the entrypoint are validated on their own (`caddy validate`, a YAML parse,
-and `sh -n`).
+Open `https://<REAGENTVAULT_HOSTNAME>/`. The SQLite file lives in the
+`reagentvault_data` volume and Caddy keeps its certificates in `caddy_data`;
+back the first one up while the stack is stopped. The application runs as
+UID 1000; if you replace the named volume with a host bind mount, that
+directory must be writable by UID 1000.
+
+The image and stack are verified with Docker Engine 26.1 and Docker Compose
+2.26: the image builds, the health check passes, migrations run on first start,
+Caddy serves the application over HTTPS, and HTTP redirects to HTTPS with HSTS.
 
 ## Known configuration issues
 

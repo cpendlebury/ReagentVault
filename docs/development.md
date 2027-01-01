@@ -12,6 +12,7 @@ deploy/         Gunicorn configuration, the Caddy reverse proxy example, and
                 the container entrypoint
 Dockerfile      application image
 compose.yaml    application and Caddy services
+setup.sh        interactive first-run Docker setup wizard
 alembic.ini
 requirements.txt
 LICENSE         GNU GPLv3
