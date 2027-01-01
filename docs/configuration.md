@@ -225,6 +225,11 @@ two services. The application container applies the migrations before starting
 Gunicorn, and its health check gates Caddy's start. Only Caddy's ports 80 and
 443 are published; Gunicorn is reachable only on the compose network.
 
+Release v0.1.0 is published on the
+[GitHub release page](https://github.com/cpendlebury/ReagentVault/releases/tag/v0.1.0),
+with `linux/amd64` images at `ghcr.io/cpendlebury/reagentvault` (`0.1.0` and
+`latest`).
+
 For a guided first run, use the setup wizard from the repository root:
 
 ```bash
@@ -248,12 +253,13 @@ To pull the published image instead of building from source, use:
 `.github/workflows/publish-image.yml` publishes `linux/amd64` images to GitHub
 Container Registry on `v*` tags and can also be dispatched manually with an
 existing tag. It publishes the exact version tag (`0.1.0`) and `latest` for the
-image `ghcr.io/cpendlebury/reagentvault`. `compose.yaml` defaults
-`REAGENTVAULT_IMAGE` to the v0.1.0 image, so manual runs can also use
+image `ghcr.io/cpendlebury/reagentvault`. The v0.1.0 package is public and
+pulls without a login; if package access is restricted, run
+`docker login ghcr.io` first. `compose.yaml` defaults `REAGENTVAULT_IMAGE` to
+the v0.1.0 image, so manual runs can also use
 `docker compose pull app && docker compose up -d --no-build`. Set
-`REAGENTVAULT_IMAGE` to select another tag. Pulling publicly visible packages
-needs no login; if the package is private, run `docker login ghcr.io` first.
-Local builds still tag the app image with the same default reference.
+`REAGENTVAULT_IMAGE` to select another tag. Local builds still tag the app
+image with the same default reference.
 
 To do the same steps manually:
 
@@ -280,6 +286,9 @@ directory must be writable by UID 1000.
 The image and stack are verified with Docker Engine 26.1 and Docker Compose
 2.26: the image builds, the health check passes, migrations run on first start,
 Caddy serves the application over HTTPS, and HTTP redirects to HTTPS with HSTS.
+The published v0.1.0 image was also verified with `./setup.sh --image`: it
+pulled, started, passed the health check, created an admin account, and logged
+in.
 
 ## Known configuration issues
 

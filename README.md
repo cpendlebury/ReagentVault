@@ -14,6 +14,8 @@ is sound.
   `/api` for scripts. Both share the same services, sessions, and project
   scoping.
 - **License:** GNU General Public License v3.0. See `LICENSE`.
+- **Release:** [v0.1.0](https://github.com/cpendlebury/ReagentVault/releases/tag/v0.1.0),
+  with a published container image at `ghcr.io/cpendlebury/reagentvault:0.1.0`.
 - **Status:** Working for a lab, with the caveats below. The reverse proxy,
   HTTPS/HSTS, and the container stack are configured in `deploy/` and
   `compose.yaml`. See "Known limitations" for the remaining design gaps.
@@ -38,7 +40,7 @@ is sound.
 | Database migrations | Done: Alembic, with a baseline and a reversible scoping migration |
 | Scientific parity with legacy OpenFreezer output | Not yet tested; see `docs/science.md` |
 | HTTPS and HSTS | Done: HTTPS redirect and HSTS in production, with Caddy terminating TLS in `deploy/` |
-| Docker and deployment packaging | Done: `setup.sh` wizard, Dockerfile, and compose stack (app + Caddy) build and run; health check, migrations, reverse proxy, HTTPS/HSTS, and Gunicorn config verified |
+| Docker and deployment packaging | Done: v0.1.0 release, published `ghcr.io` image, `setup.sh` wizard, Dockerfile, and Compose stack (app + Caddy) build and run; health check, migrations, reverse proxy, HTTPS/HSTS, and Gunicorn config verified |
 
 The full checklist of scientific ports is section 13 of the formal plan.
 
@@ -71,6 +73,8 @@ for a local trial), builds and starts the application and Caddy stack, and
 walks through creating the first administrator account. Then open the URL it
 prints and log in. Use `./setup.sh --image` to pull the published
 `ghcr.io/cpendlebury/reagentvault:0.1.0` image instead of building from source.
+Release notes and source archives are on the
+[v0.1.0 release page](https://github.com/cpendlebury/ReagentVault/releases/tag/v0.1.0).
 Manual Compose steps and deployment notes are in
 [docs/configuration.md](docs/configuration.md).
 
@@ -106,7 +110,8 @@ The suite has 385 tests, and all pass at this revision.
 | [docs/configuration.md](docs/configuration.md) | Environment variables, database setup and migrations, creating users, running, testing, and deployment status. |
 | [docs/security.md](docs/security.md) | Implemented controls, missing controls, open risks, and legacy findings. |
 | [docs/science.md](docs/science.md) | Sequence calculations, their conventions, validation rules, verification, and gaps. |
-| [docs/development.md](docs/development.md) | Tests, adding features, the comment policy, the git workflow, and licensing. |
+| [docs/development.md](docs/development.md) | Tests, adding features, the comment policy, the git workflow, releasing, and licensing. |
+| [GitHub Releases](https://github.com/cpendlebury/ReagentVault/releases) | Tagged releases, source archives, and release notes. |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes and version history. |
 
 ## Known limitations

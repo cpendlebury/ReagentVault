@@ -45,7 +45,9 @@ release tag is cut.
 
 `.github/workflows/publish-image.yml` builds and pushes the `linux/amd64` image
 to `ghcr.io/<owner>/<repository>` on `v*` tags, tagging the exact version and
-`latest`. It can also be dispatched manually with an existing tag input.
+`latest`. It can also be dispatched manually with an existing tag input. The
+[v0.1.0 release](https://github.com/cpendlebury/ReagentVault/releases/tag/v0.1.0)
+is published with its notes from `CHANGELOG.md`.
 
 The suite has 385 tests at this revision. The test files are:
 
@@ -150,6 +152,19 @@ work:
 
 No work was lost in either case. The rewritten commits contain the intended
 files. Future history changes need explicit agreement first.
+
+## Releasing
+
+1. Update `CHANGELOG.md`: move the changes from `Unreleased` into a dated
+   version section and update the version link at the bottom.
+2. Commit the release changes, create an annotated `vX.Y.Z` tag, and push the
+   commit and tag to `origin`.
+3. Wait for the CI and container image publishing workflows to pass. The tag
+   push publishes `ghcr.io/<owner>/<repository>` with the exact version and
+   `latest` tags.
+4. Create the GitHub Release for the tag, using the corresponding
+   `CHANGELOG.md` section as the notes, so source archives and release notes sit
+   next to the published image.
 
 ## Secrets
 
